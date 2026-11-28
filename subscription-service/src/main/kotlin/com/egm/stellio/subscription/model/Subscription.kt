@@ -24,12 +24,12 @@ import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.invalidUriMes
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.memberIsInvalidMessage
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.memberMustBeFutureMessage
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.memberMustBePositiveMessage
+import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.notImplementedMemberMessage
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ATTRIBUTES_WITH_PICK_OR_OMIT_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ENTITY_MEMBER_IN_PICK_AND_OMIT_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.INVALID_ID_PATTERN_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Subscription.SHOW_CHANGES_WITH_SIMPLIFIED_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Subscription.invalidEndpointUriMessage
-import com.egm.stellio.shared.util.ErrorMessages.Subscription.notImplementedMemberMessage
 import com.egm.stellio.shared.util.ErrorMessages.Subscription.subscriptionFailedToParseMessage
 import com.egm.stellio.shared.util.ErrorMessages.Subscription.unknownNotificationTriggerMessage
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE

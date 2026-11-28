@@ -48,6 +48,7 @@ import com.egm.stellio.shared.util.ConciseRepresentationUtils.normalizeEntityFra
 import com.egm.stellio.shared.util.ErrorMessages.Entity.ENTITY_ID_MISMATCH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Entity.attributeNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
+import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.MISSING_ENTITY_ID_IN_PATH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidDateParameterMessage
 import com.egm.stellio.shared.util.GEO_JSON_CONTENT_TYPE
@@ -181,10 +182,6 @@ class EntityHandler(
         { it }
     )
 
-    @PatchMapping("/", "")
-    fun handleMissingEntityIdOnMerge(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing entity id when trying to merge an entity")
-
     /**
      * Implements TS 104 176 §7.3.3.3 - Replace Entity
      */
@@ -228,10 +225,6 @@ class EntityHandler(
             { it.toErrorResponse() },
             { it }
         )
-
-    @PutMapping("/", "")
-    fun handleMissingEntityIdOnReplace(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing entity id when trying to replace an entity")
 
     /**
      * Implements TS 104 176 §7.2.3.1 - Query Entities
@@ -487,9 +480,12 @@ class EntityHandler(
         { it }
     )
 
-    @PostMapping("/attrs")
-    fun handleMissingEntityIdOnAttributeAppend(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing entity id when trying to append attribute")
+    // An empty entity id inside the path (/entities//attrs) is collapsed to /entities/attrs, which would otherwise be
+    // routed as the entity "attrs" (405 or 404): answer 400 instead. An empty last segment (/entities/) is not
+    // handled: the path is then the parent resource, which answers 405 for an unsupported method (TS 104 176 §6.3).
+    @RequestMapping("/attrs", "/attrs/**")
+    fun handleMissingEntityId(): ResponseEntity<*> =
+        missingPathErrorResponse(MISSING_ENTITY_ID_IN_PATH_MESSAGE)
 
     /**
      * Implements TS 104 176 §7.4.3.2 - Update Entity Attributes
@@ -520,10 +516,6 @@ class EntityHandler(
         { it.toErrorResponse() },
         { it }
     )
-
-    @PatchMapping("/attrs")
-    fun handleMissingAttributeOnAttributeUpdate(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing attribute id when trying to update an attribute")
 
     /**
      * Implements TS 104 176 §7.5.3.2 - Partial Attribute Update
@@ -559,10 +551,6 @@ class EntityHandler(
         { it }
     )
 
-    @PatchMapping("/attrs/{attrId}")
-    fun handleMissingAttributeOnPartialAttributeUpdate(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing attribute id when trying to partially update an attribute")
-
     /**
      * Implements TS 104 176 §7.5.3.4 - Delete Entity Attribute
      */
@@ -595,10 +583,6 @@ class EntityHandler(
         { it.toErrorResponse() },
         { it }
     )
-
-    @DeleteMapping("/attrs/{attrId}")
-    fun handleMissingEntityIdOrAttributeOnDeleteAttribute(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing entity id or attribute id when trying to delete an attribute")
 
     /**
      * Implements TS 104 176 §7.5.3.3 - Replace Attribute

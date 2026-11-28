@@ -32,6 +32,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.confirmVerified
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
@@ -1097,6 +1098,9 @@ class TemporalEntityHandlerTests : TemporalEntityHandlerTestCommon() {
             .uri("/ngsi-ld/v1/temporal/entities/")
             .exchange()
             .expectStatus().isEqualTo(HttpStatus.METHOD_NOT_ALLOWED)
+            .expectHeader().value(HttpHeaders.ALLOW) { allow ->
+                assertEquals(setOf("GET", "HEAD", "POST"), allow.split(",").map { it.trim() }.toSet())
+            }
     }
 
     @Test

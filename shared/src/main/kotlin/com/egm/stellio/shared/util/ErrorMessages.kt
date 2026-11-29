@@ -358,6 +358,8 @@ object ErrorMessages {
 
         const val MISSING_REQUIRED_QUERY_PARAMETER_MESSAGE =
             "One of 'type', 'attrs', 'q', 'geoQ' must be provided in the query unless local is true"
+        const val MISSING_REQUIRED_QUERY_MEMBER_MESSAGE =
+            "One of 'entities', 'attrs', 'q', 'geoQ' must be provided in the query unless local is true"
         const val MISSING_REQUIRED_PURGE_QUERY_PARAMETER_MESSAGE =
             "One of 'type', 'drop', 'keep', 'q', 'geoQ' must be provided in the query unless local is true"
         const val KEEP_AND_DROP_BOTH_PROVIDED_MESSAGE =

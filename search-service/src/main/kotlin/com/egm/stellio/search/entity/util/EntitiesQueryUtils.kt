@@ -22,11 +22,13 @@ import com.egm.stellio.shared.queryparameter.LinkedEntityQuery.Companion.parseLi
 import com.egm.stellio.shared.queryparameter.PaginationQuery.Companion.parsePaginationParameters
 import com.egm.stellio.shared.queryparameter.QueryParameter
 import com.egm.stellio.shared.queryparameter.parseQQuery
+import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.invalidUriMessage
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ATTRIBUTES_WITH_PICK_OR_OMIT_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.DISTRIBUTION_NOT_IMPLEMENTED
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ENTITY_MEMBER_IN_PICK_AND_OMIT_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.KEEP_AND_DROP_BOTH_PROVIDED_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.MISSING_REQUIRED_PURGE_QUERY_PARAMETER_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.MISSING_REQUIRED_QUERY_MEMBER_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.MISSING_REQUIRED_QUERY_PARAMETER_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.TYPE_WILDCARD_WITH_LOCAL_EQUAL_FALSE
 import com.egm.stellio.shared.util.JsonLdUtils
@@ -159,6 +161,9 @@ fun composeEntitiesQueryFromPost(
         } else localParameter ?: false
     ensure(localParameter != false) { NotImplementedException(DISTRIBUTION_NOT_IMPLEMENTED) }
     val entitySelectors = query.entities?.map { entitySelector ->
+        entitySelector.id?.let { id ->
+            ensure(id.isAbsolute) { BadRequestDataException(invalidUriMessage(id.toString())) }
+        }
         validateIdPattern(entitySelector.idPattern).bind()
         EntitySelector(
             entitySelector.id,
@@ -201,6 +206,10 @@ fun composeEntitiesQueryFromPost(
     ).bind()
     val jsonKeys = query.jsonKeys.orEmpty().toSet()
     val expandValues = query.expandValues.orEmpty().toSet()
+    // too wide query (TS 104 175 §10.4.3.4)
+    ensure(!entitySelectors.isNullOrEmpty() || attrs.isNotEmpty() || q != null || geoQuery != null || local) {
+        BadRequestDataException(MISSING_REQUIRED_QUERY_MEMBER_MESSAGE)
+    }
 
     EntitiesQueryFromPost(
         entitySelectors = entitySelectors,

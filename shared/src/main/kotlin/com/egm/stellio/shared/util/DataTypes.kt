@@ -1,7 +1,7 @@
 package com.egm.stellio.shared.util
 
 import com.egm.stellio.shared.model.JSONLD_CONTEXT_KW
-import com.egm.stellio.shared.model.NGSILD_SYSATTRS_TERMS
+import com.egm.stellio.shared.model.NGSILD_SYSTEM_GENERATED_TERMS
 import com.fasterxml.jackson.annotation.JsonInclude
 import org.springframework.http.MediaType
 import tools.jackson.databind.DeserializationFeature
@@ -45,7 +45,7 @@ object DataTypes {
             else it
         }.let {
             if (!includeSysAttrs)
-                it.minus(NGSILD_SYSATTRS_TERMS)
+                it.minus(NGSILD_SYSTEM_GENERATED_TERMS)
             else it
         }
 }

@@ -4,22 +4,29 @@ import com.egm.stellio.search.csr.CsrUtils.gimmeRawCSR
 import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.KeyValuePair
 import com.egm.stellio.shared.model.NGSILD_CSR_TERM
+import com.egm.stellio.shared.model.NGSILD_EXPIRES_AT_TERM
+import com.egm.stellio.shared.model.NGSILD_NULL
 import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
+import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.BEEHIVE_IRI
+import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.MANAGED_BY_IRI
 import com.egm.stellio.shared.util.NAME_IRI
 import com.egm.stellio.shared.util.TEMPERATURE_IRI
 import com.egm.stellio.shared.util.expandJsonLdEntity
+import com.egm.stellio.shared.util.ngsiLdDateTime
 import com.egm.stellio.shared.util.shouldFail
 import com.egm.stellio.shared.util.shouldFailWith
 import com.egm.stellio.shared.util.shouldSucceed
 import com.egm.stellio.shared.util.shouldSucceedAndResult
+import com.egm.stellio.shared.util.shouldSucceedWith
 import com.egm.stellio.shared.util.toUri
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertInstanceOf
@@ -333,5 +340,55 @@ class ContextSourceRegistrationTests {
 
         assertTrue(csr.isAttributeAllowed(TEMPERATURE_IRI, APIARY_IRI))
         assertFalse(csr.isAttributeAllowed(TEMPERATURE_IRI, BEEHIVE_IRI))
+    }
+
+    @Test
+    fun `validate should reject a CSR whose expiresAt is in the past`() = runTest {
+        val csr = gimmeRawCSR().copy(expiresAt = ngsiLdDateTime().minusMinutes(1))
+
+        csr.validate()
+            .shouldFailWith {
+                it is BadRequestDataException &&
+                    it.message == "Member 'expiresAt' must be in the future"
+            }
+    }
+
+    @Test
+    fun `validate should accept a CSR whose expiresAt is in the future`() = runTest {
+        val csr = gimmeRawCSR().copy(expiresAt = ngsiLdDateTime().plusDays(1))
+
+        csr.validate().shouldSucceed()
+    }
+
+    @Test
+    fun `mergeWithFragment should remove expiresAt when it is set to NGSI-LD Null`() = runTest {
+        val csr = gimmeRawCSR().copy(expiresAt = ngsiLdDateTime().plusDays(1))
+
+        csr.mergeWithFragment(mapOf(NGSILD_EXPIRES_AT_TERM to NGSILD_NULL), APIC_COMPOUND_CONTEXTS)
+            .shouldSucceedWith {
+                assertNull(it.expiresAt)
+                assertEquals(csr.endpoint, it.endpoint)
+            }
+    }
+
+    @Test
+    fun `mergeWithFragment should replace expiresAt when a new date is provided`() = runTest {
+        val csr = gimmeRawCSR().copy(expiresAt = ngsiLdDateTime().plusDays(1))
+        val newExpiresAt = ngsiLdDateTime().plusDays(10)
+
+        csr.mergeWithFragment(mapOf(NGSILD_EXPIRES_AT_TERM to newExpiresAt.toString()), APIC_COMPOUND_CONTEXTS)
+            .shouldSucceedWith {
+                assertTrue(newExpiresAt.isEqual(it.expiresAt))
+            }
+    }
+
+    @Test
+    fun `serialize should keep expiresAt when sysAttrs are not asked`() {
+        val csr = gimmeRawCSR().copy(expiresAt = ngsiLdDateTime().plusDays(1))
+
+        val serializedCSR = csr.serialize(APIC_COMPOUND_CONTEXTS, includeSysAttrs = false).deserializeAsMap()
+
+        assertTrue(serializedCSR.containsKey(NGSILD_EXPIRES_AT_TERM))
+        assertFalse(serializedCSR.containsKey("createdAt"))
     }
 }

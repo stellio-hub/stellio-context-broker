@@ -32,6 +32,7 @@ import com.egm.stellio.shared.util.JsonUtils.serializeObject
 import com.egm.stellio.shared.util.NGSILD_TEST_CORE_CONTEXTS
 import com.egm.stellio.shared.util.OUTGOING_IRI
 import com.egm.stellio.shared.util.shouldFail
+import com.egm.stellio.shared.util.shouldSucceed
 import com.egm.stellio.shared.util.shouldSucceedAndResult
 import com.egm.stellio.shared.util.shouldSucceedWith
 import com.egm.stellio.shared.util.toUri
@@ -524,6 +525,67 @@ class EntitiesQueryUtilsTests {
         }
 
     @Test
+    fun `composeEntitiesQueryFromPost should not validate a too wide Query`() {
+        val query = """
+            {
+                "type": "Query"
+            }
+        """.trimIndent()
+
+        composeEntitiesQueryFromPostRequest(
+            buildDefaultPagination(30, 100),
+            query,
+            LinkedMultiValueMap(),
+            APIC_COMPOUND_CONTEXTS
+        ).shouldFail {
+            assertInstanceOf(BadRequestDataException::class.java, it)
+            assertEquals(
+                "One of 'entities', 'attrs', 'q', 'geoQ' must be provided in the query unless local is true",
+                it.message
+            )
+        }
+    }
+
+    @Test
+    fun `composeEntitiesQueryFromPost should accept a Query without any filter if local is true`() {
+        val query = """
+            {
+                "type": "Query"
+            }
+        """.trimIndent()
+
+        composeEntitiesQueryFromPostRequest(
+            buildDefaultPagination(30, 100),
+            query,
+            LinkedMultiValueMap(mapOf("local" to listOf("true"))),
+            APIC_COMPOUND_CONTEXTS
+        ).shouldSucceed()
+    }
+
+    @Test
+    fun `composeEntitiesQueryFromPost should not validate a Query if an entity id is not a URI`() {
+        val query = """
+            {
+                "type": "Query",
+                "entities": [{
+                    "id": "notAUri",
+                    "type": "BeeHive"
+                }]
+            }
+        """.trimIndent()
+
+        composeEntitiesQueryFromPostRequest(
+            buildDefaultPagination(30, 100),
+            query,
+            LinkedMultiValueMap(),
+            APIC_COMPOUND_CONTEXTS
+        ).shouldFail {
+            assertInstanceOf(BadRequestDataException::class.java, it)
+            assertEquals("Invalid URI: notAUri", it.message)
+        }
+    }
+
+    @Test
     fun `composeEntitiesQueryFromPost should not validate a Query if joinLevel is invalid`() {
         val query = """
             {
@@ -595,6 +657,9 @@ class EntitiesQueryUtilsTests {
         val query = """
             {
                 "type": "Query",
+                "entities": [{
+                    "type": "BeeHive"
+                }],
                 "ordering": {
                     "orderBy": ["id", "name;desc", "name[surname]"]
                 }

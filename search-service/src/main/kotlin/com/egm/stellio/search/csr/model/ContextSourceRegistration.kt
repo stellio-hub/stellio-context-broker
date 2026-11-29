@@ -11,6 +11,8 @@ import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.JSONLD_CONTEXT_KW
 import com.egm.stellio.shared.model.KeyValuePair
 import com.egm.stellio.shared.model.NGSILD_CSR_TERM
+import com.egm.stellio.shared.model.NGSILD_EXPIRES_AT_TERM
+import com.egm.stellio.shared.model.NGSILD_NULL
 import com.egm.stellio.shared.model.toAPIException
 import com.egm.stellio.shared.util.DataTypes.convertTo
 import com.egm.stellio.shared.util.DataTypes.serialize
@@ -18,6 +20,7 @@ import com.egm.stellio.shared.util.DataTypes.toFinalRepresentation
 import com.egm.stellio.shared.util.ErrorMessages.Csr.csrFailedToParseMessage
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.invalidTypeMessage
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.invalidUriMessage
+import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.memberMustBeFutureMessage
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE
 import com.egm.stellio.shared.util.JsonUtils.deserializeAs
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
@@ -48,6 +51,7 @@ data class ContextSourceRegistration(
     val modifiedAt: ZonedDateTime = createdAt,
     val observationInterval: TimeInterval? = null,
     val managementInterval: TimeInterval? = null,
+    val expiresAt: ZonedDateTime? = null,
     val contextSourceInfo: List<KeyValuePair>? = null,
     val tenant: String? = null,
     val status: StatusType? = null,
@@ -102,6 +106,7 @@ data class ContextSourceRegistration(
     fun validate() = either {
         checkTypeIsContextSourceRegistration().bind()
         checkIdIsValid().bind()
+        checkExpiresAtInTheFuture().bind()
         information.map { it.validate().bind() }
     }
 
@@ -113,6 +118,11 @@ data class ContextSourceRegistration(
     private fun checkIdIsValid(): Either<APIException, Unit> =
         if (!id.isAbsolute)
             BadRequestDataException(invalidUriMessage("$id")).left()
+        else Unit.right()
+
+    private fun checkExpiresAtInTheFuture(): Either<APIException, Unit> =
+        if (expiresAt != null && expiresAt.isBefore(ngsiLdDateTime()))
+            BadRequestDataException(memberMustBeFutureMessage(NGSILD_EXPIRES_AT_TERM)).left()
         else Unit.right()
 
     @JsonIgnore
@@ -142,8 +152,11 @@ data class ContextSourceRegistration(
         fragment: Map<String, Any>,
         contexts: List<String>
     ): Either<APIException, ContextSourceRegistration> = either {
-        val mergedPermission = convertTo<Map<String, Any>>(this@ContextSourceRegistration).plus(fragment)
-        deserialize(mergedPermission, contexts).bind()
+        val (removedMembers, updatedMembers) = fragment.entries.partition { it.value == NGSILD_NULL }
+        val mergedCSR = convertTo<Map<String, Any>>(this@ContextSourceRegistration)
+            .minus(removedMembers.map { it.key }.toSet())
+            .plus(updatedMembers.map { it.toPair() })
+        deserialize(mergedCSR, contexts).bind()
             .copy(modifiedAt = ngsiLdDateTime())
     }
     private fun getMatchingInformation(csrFilters: CSRFilters): List<RegistrationInfo> =

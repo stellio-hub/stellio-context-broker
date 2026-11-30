@@ -14,7 +14,6 @@ import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.AttributeProjection
 import com.egm.stellio.shared.model.AttributeProjection.Companion.parsePickOmitParameters
 import com.egm.stellio.shared.model.BadRequestDataException
-import com.egm.stellio.shared.model.EntitySelector
 import com.egm.stellio.shared.model.NotImplementedException
 import com.egm.stellio.shared.model.isWildcardTypeSelection
 import com.egm.stellio.shared.queryparameter.GeoQuery.Companion.parseGeoQueryParameters
@@ -22,7 +21,6 @@ import com.egm.stellio.shared.queryparameter.LinkedEntityQuery.Companion.parseLi
 import com.egm.stellio.shared.queryparameter.PaginationQuery.Companion.parsePaginationParameters
 import com.egm.stellio.shared.queryparameter.QueryParameter
 import com.egm.stellio.shared.queryparameter.parseQQuery
-import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.invalidUriMessage
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ATTRIBUTES_WITH_PICK_OR_OMIT_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.DISTRIBUTION_NOT_IMPLEMENTED
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ENTITY_MEMBER_IN_PICK_AND_OMIT_MESSAGE
@@ -161,15 +159,8 @@ fun composeEntitiesQueryFromPost(
         } else localParameter ?: false
     ensure(localParameter != false) { NotImplementedException(DISTRIBUTION_NOT_IMPLEMENTED) }
     val entitySelectors = query.entities?.map { entitySelector ->
-        entitySelector.id?.let { id ->
-            ensure(id.isAbsolute) { BadRequestDataException(invalidUriMessage(id.toString())) }
-        }
-        validateIdPattern(entitySelector.idPattern).bind()
-        EntitySelector(
-            entitySelector.id,
-            entitySelector.idPattern,
-            expandTypeSelection(entitySelector.typeSelection, contexts)!!
-        )
+        entitySelector.validate().bind()
+            .copy(typeSelection = expandTypeSelection(entitySelector.typeSelection, contexts)!!)
     }
     val q = query.q?.let { parseQQuery(it).bind() }
     val attrs = query.attrs.orEmpty().map { JsonLdUtils.expandJsonLdTerm(it.trim(), contexts) }.toSet()

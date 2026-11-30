@@ -231,6 +231,23 @@ class SubscriptionTests {
     }
 
     @Test
+    fun `validate should reject a subscription with an empty entity type`() = runTest {
+        val payload = mapOf(
+            "id" to "urn:ngsi-ld:Beehive:1234567890".toUri(),
+            "type" to NGSILD_SUBSCRIPTION_TERM,
+            "entities" to listOf(mapOf("type" to "")),
+            "notification" to mapOf("endpoint" to mapOf("uri" to "http://my.endpoint/notifiy"))
+        )
+
+        val subscription = deserialize(payload, emptyList()).shouldSucceedAndResult()
+        subscription.validate()
+            .shouldFail {
+                assertInstanceOf<BadRequestDataException>(it)
+                assertEquals("Invalid type selection in member 'type': ''", it.message)
+            }
+    }
+
+    @Test
     fun `validate should reject a subscription without entities and watchedAttributes`() = runTest {
         val payload = mapOf(
             "id" to "urn:ngsi-ld:Beehive:1234567890".toUri(),

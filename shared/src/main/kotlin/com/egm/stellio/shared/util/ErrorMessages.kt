@@ -378,7 +378,7 @@ object ErrorMessages {
         fun invalidIdPatternMessage(idPattern: String?) = "Invalid pattern in parameter 'idPattern': $idPattern"
         const val INVALID_ID_PATTERN_MESSAGE = "Invalid pattern in member 'idPattern'"
         fun invalidTypeSelectionMessage(typeSelection: String) =
-            "Invalid type selection in member 'type': '$typeSelection'"
+            "Invalid type selection: '$typeSelection'"
 
         fun invalidNearGeorelExpressionMessage(georel: String) = "Invalid expression for 'near' georel: $georel"
         fun invalidGeorelParameterMessage(georel: String) = "Invalid 'georel' parameter provided: $georel"

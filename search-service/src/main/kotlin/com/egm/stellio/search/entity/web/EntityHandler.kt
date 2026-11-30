@@ -64,7 +64,6 @@ import com.egm.stellio.shared.util.JsonUtils.deserializeValue
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
 import com.egm.stellio.shared.util.buildQueryResponse
 import com.egm.stellio.shared.util.checkNameIsNgsiLdSupported
-import com.egm.stellio.shared.util.expandTypeSelection
 import com.egm.stellio.shared.util.extractPayloadAndContexts
 import com.egm.stellio.shared.util.getApplicableMediaType
 import com.egm.stellio.shared.util.getContextFromLinkHeaderOrDefault
@@ -72,6 +71,7 @@ import com.egm.stellio.shared.util.mapper
 import com.egm.stellio.shared.util.missingPathErrorResponse
 import com.egm.stellio.shared.util.parseAttrsParameter
 import com.egm.stellio.shared.util.parseTimeParameter
+import com.egm.stellio.shared.util.parseTypeSelection
 import com.egm.stellio.shared.util.prepareGetSuccessResponseHeaders
 import com.egm.stellio.shared.util.toUri
 import com.egm.stellio.shared.web.BaseHandler
@@ -654,7 +654,7 @@ class EntityHandler(
         val observedAt = queryParams.getFirst(QP.OBSERVED_AT.key)
             ?.parseTimeParameter(invalidDateParameterMessage(QP.OBSERVED_AT.key))
             ?.getOrElse { raise(BadRequestDataException(it)) }
-        val typeSelection = expandTypeSelection(queryParams.getFirst(QP.TYPE.key), contexts)
+        val typeSelection = parseTypeSelection(queryParams.getFirst(QP.TYPE.key), contexts).bind()
 
         entityService.setAttributeValue(entityId, attrId, value, contexts, datasetId, observedAt, typeSelection).bind()
 

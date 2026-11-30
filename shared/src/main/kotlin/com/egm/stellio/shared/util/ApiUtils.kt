@@ -14,6 +14,7 @@ import com.egm.stellio.shared.model.EntityTypeSelection
 import com.egm.stellio.shared.model.JSONLD_CONTEXT_KW
 import com.egm.stellio.shared.model.NGSILD_DATASET_ID_IRI
 import com.egm.stellio.shared.model.NotAcceptableException
+import com.egm.stellio.shared.model.isValidTypeSelection
 import com.egm.stellio.shared.model.isWildcardTypeSelection
 import com.egm.stellio.shared.model.toAPIException
 import com.egm.stellio.shared.queryparameter.OptionsValue
@@ -24,6 +25,7 @@ import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.badlyFormedLinkHead
 import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.unsupportedAcceptHeaderMessage
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ENTITY_CORE_MEMBERS_IN_ATTRS_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidIdPatternMessage
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidTypeSelectionMessage
 import com.egm.stellio.shared.util.JsonLdUtils.expandJsonLdTerm
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import kotlinx.coroutines.reactive.awaitFirst
@@ -215,6 +217,16 @@ fun expandTypeSelection(entityTypeSelection: EntityTypeSelection?, contexts: Lis
         entityTypeSelection?.replace(typeSelectionRegex) {
             expandJsonLdTerm(it.value.trim(), contexts)
         }
+
+fun parseTypeSelection(
+    entityTypeSelection: EntityTypeSelection?,
+    contexts: List<String>
+): Either<APIException, EntityTypeSelection?> = either {
+    entityTypeSelection?.let {
+        ensure(it.isValidTypeSelection()) { BadRequestDataException(invalidTypeSelectionMessage(it)) }
+    }
+    expandTypeSelection(entityTypeSelection, contexts)
+}
 
 fun compactTypeSelection(entityTypeSelection: EntityTypeSelection, contexts: List<String>): EntityTypeSelection =
     entityTypeSelection.replace(typeSelectionRegex) {

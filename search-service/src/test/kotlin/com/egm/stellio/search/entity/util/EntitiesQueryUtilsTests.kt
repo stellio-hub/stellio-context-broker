@@ -123,6 +123,20 @@ class EntitiesQueryUtilsTests {
     }
 
     @Test
+    fun `composeEntitiesQueryFromGet should return a BadRequest error when type selection is invalid`() = runTest {
+        composeEntitiesQueryFromGet(
+            buildDefaultPagination(30, 100),
+            LinkedMultiValueMap<String, String>().apply {
+                add("type", "BeeHive|")
+            },
+            NGSILD_TEST_CORE_CONTEXTS
+        ).shouldFail {
+            assertInstanceOf<BadRequestDataException>(it)
+            assertEquals("Invalid type selection: 'BeeHive|'", it.message)
+        }
+    }
+
+    @Test
     fun `composeEntitiesQueryFromGet should return a BadRequest error when scopeQ is invalid`() = runTest {
         composeEntitiesQueryFromGet(
             buildDefaultPagination(30, 100),
@@ -603,7 +617,7 @@ class EntitiesQueryUtilsTests {
             APIC_COMPOUND_CONTEXTS
         ).shouldFail {
             assertInstanceOf(BadRequestDataException::class.java, it)
-            assertEquals("Invalid type selection in member 'type': ''", it.message)
+            assertEquals("Invalid type selection: ''", it.message)
         }
     }
 

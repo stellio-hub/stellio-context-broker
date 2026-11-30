@@ -34,6 +34,7 @@ import com.egm.stellio.shared.util.decode
 import com.egm.stellio.shared.util.expandTypeSelection
 import com.egm.stellio.shared.util.parseAttrsParameter
 import com.egm.stellio.shared.util.parseQueryParameter
+import com.egm.stellio.shared.util.parseTypeSelection
 import com.egm.stellio.shared.util.toListOfUri
 import com.egm.stellio.shared.util.validateIdPattern
 import com.egm.stellio.shared.util.validateScopeQ
@@ -51,7 +52,7 @@ fun composeEntitiesQueryFromGet(
             ensure(localParameter != false) { BadRequestDataException(TYPE_WILDCARD_WITH_LOCAL_EQUAL_FALSE) }
             null to true
         } else
-            expandTypeSelection(queryParams.getFirst(QueryParameter.TYPE.key), contexts) to
+            parseTypeSelection(queryParams.getFirst(QueryParameter.TYPE.key), contexts).bind() to
                 (localParameter ?: false)
 
     val idPattern = validateIdPattern(queryParams.getFirst(QueryParameter.ID_PATTERN.key)).bind()

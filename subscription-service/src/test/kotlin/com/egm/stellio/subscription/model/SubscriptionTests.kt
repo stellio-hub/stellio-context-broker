@@ -243,7 +243,7 @@ class SubscriptionTests {
         subscription.validate()
             .shouldFail {
                 assertInstanceOf<BadRequestDataException>(it)
-                assertEquals("Invalid type selection in member 'type': ''", it.message)
+                assertEquals("Invalid type selection: ''", it.message)
             }
     }
 

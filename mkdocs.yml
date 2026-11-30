@@ -28,6 +28,7 @@ nav:
       - Multitenancy: 'user/multitenancy.md'
       - Monitoring and logging: 'admin/monitoring_and_logging.md'
       - Backup and restore: 'admin/backup_and_restore.md'
+      - Building the database image: 'admin/building_the_database_image.md'
       - Enabling temporal data compression: 'admin/enabling_timescale_compression.md'
       - Authentication integration: 'admin/authentication_integration.md'
       - Performance considerations and results: 'admin/performance.md'

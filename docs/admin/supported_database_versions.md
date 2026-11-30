@@ -28,9 +28,13 @@ upgrade guide (see [General notes](upgrading_general_notes.md)).
 
 | Stellio     | Default image   | Supported PostgreSQL | Minimum TimescaleDB | Minimum PostGIS |
 |-------------|-----------------|----------------------|---------------------|-----------------|
-| 2.39.x      | `18-2.31.0-3.7` | 16, 17, 18           | 2.26.4              | 3.6             |
+| 2.39.x      | `18-2.31.0-3.7` | 16 (1), 17, 18       | 2.26.4              | 3.6             |
 | 2.38.x      | `18-2.29.2-3.6` | 16, 17, 18           | 2.26.4              | 3.6             |
 | 2.37.x      | `18-2.29.2-3.6` | 16, 17, 18           | 2.26.4              | 3.6             |
+
+(1) With PostgreSQL 16, Stellio 2.39.0 and 2.39.1 require the [transaction timeout](misc_configuration_tips.md#configure-the-transaction-timeout)
+to be disabled (`APPLICATION_TRANSACTION_TIMEOUT=0s`), as it relies on a PostgreSQL 17 feature. Later releases
+automatically disable it when running with PostgreSQL 16.
 
 Releases before 2.37.0 were only tested with the versions of their default image, as defined in the
 `docker-compose-dependencies.yml` file of the release.

@@ -6,7 +6,8 @@ This note describes the necessary steps to upgrade to Stellio 2.37.0
 
 > **Note:** this upgrade can be postponed. Stellio 2.37.0 and later releases still support PostgreSQL 16 (see
 > [supported database versions](supported_database_versions.md)), so you can upgrade the Stellio services while keeping
-> your current database, by keeping your current `postgres` image instead of the one from the release. TimescaleDB and
+> your current database, by keeping your current `postgres` image instead of the one from the release (for 2.39.0 and
+> 2.39.1, also disable the transaction timeout with `APPLICATION_TRANSACTION_TIMEOUT=0s`). TimescaleDB and
 > PostGIS can still be upgraded in place on PostgreSQL 16, for instance with the `16-2.31.0-3.7` image. Plan the move
 > to a newer PostgreSQL major version in a maintenance window that suits you, before PostgreSQL 16 reaches its end of
 > support.

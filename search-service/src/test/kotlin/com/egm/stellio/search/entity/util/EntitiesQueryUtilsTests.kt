@@ -586,6 +586,28 @@ class EntitiesQueryUtilsTests {
     }
 
     @Test
+    fun `composeEntitiesQueryFromPost should not validate a Query if an entity type is empty`() {
+        val query = """
+            {
+                "type": "Query",
+                "entities": [{
+                    "type": ""
+                }]
+            }
+        """.trimIndent()
+
+        composeEntitiesQueryFromPostRequest(
+            buildDefaultPagination(30, 100),
+            query,
+            LinkedMultiValueMap(),
+            APIC_COMPOUND_CONTEXTS
+        ).shouldFail {
+            assertInstanceOf(BadRequestDataException::class.java, it)
+            assertEquals("Invalid type selection in member 'type': ''", it.message)
+        }
+    }
+
+    @Test
     fun `composeEntitiesQueryFromPost should not validate a Query if joinLevel is invalid`() {
         val query = """
             {

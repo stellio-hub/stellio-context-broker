@@ -26,7 +26,6 @@ import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.memberMustBeF
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.memberMustBePositiveMessage
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ATTRIBUTES_WITH_PICK_OR_OMIT_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ENTITY_MEMBER_IN_PICK_AND_OMIT_MESSAGE
-import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.INVALID_ID_PATTERN_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Subscription.SHOW_CHANGES_WITH_SIMPLIFIED_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Subscription.invalidEndpointUriMessage
 import com.egm.stellio.shared.util.ErrorMessages.Subscription.notImplementedMemberMessage
@@ -59,7 +58,6 @@ import tools.jackson.databind.exc.UnrecognizedPropertyException
 import java.net.URI
 import java.time.ZonedDateTime
 import java.util.UUID
-import java.util.regex.Pattern
 
 val defaultNotificationTriggers = listOf(
     ATTRIBUTE_CREATED.notificationTrigger,
@@ -114,7 +112,7 @@ data class Subscription(
         checkThrottlingGreaterThanZero().bind()
         checkSubscriptionValidity().bind()
         checkExpiresAtInTheFuture().bind()
-        checkIdPatternIsValid().bind()
+        checkEntitiesAreValid().bind()
         checkNotificationTriggersAreValid().bind()
         checkJsonLdContextIsValid().bind()
         checkJoinParametersAreValid().bind()
@@ -183,17 +181,8 @@ data class Subscription(
             BadRequestDataException(memberMustBeFutureMessage("expiresAt")).left()
         else Unit.right()
 
-    private fun checkIdPatternIsValid(): Either<BadRequestDataException, Unit> {
-        val result = entities?.all { endpoint ->
-            runCatching {
-                endpoint.idPattern?.let { Pattern.compile(it) }
-                true
-            }.fold({ true }, { false })
-        }
-
-        return if (result == null || result)
-            Unit.right()
-        else BadRequestDataException(INVALID_ID_PATTERN_MESSAGE).left()
+    private fun checkEntitiesAreValid(): Either<APIException, Unit> = either {
+        entities?.forEach { it.validate().bind() }
     }
 
     private fun checkNotificationTriggersAreValid(): Either<BadRequestDataException, Unit> =

@@ -53,6 +53,11 @@ object ErrorMessages {
     object Database {
         const val DATABASE_TIMEOUT_MESSAGE = "The database operation timed out"
         const val DATABASE_TRANSACTION_FAILURE_MESSAGE = "The database transaction failed"
+        fun transactionTimeoutNotSupportedMessage(serverVersion: String) =
+            "The database server (version $serverVersion) does not support the transaction timeout " +
+                "(PostgreSQL 17 or above), it is disabled"
+        const val DATABASE_VERSION_CHECK_FAILURE_MESSAGE =
+            "Unable to check the version of the database server, the transaction timeout is kept enabled"
     }
 
     object Kafka {

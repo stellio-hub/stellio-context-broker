@@ -44,6 +44,10 @@ It relies on the PostgreSQL `transaction_timeout` setting (PostgreSQL 17 or abov
 transaction, not each statement. When it is exceeded, PostgreSQL terminates the connection and Stellio answers with a
 `504 Gateway Timeout` error.
 
+With an older version of PostgreSQL, the timeout is automatically disabled at startup and a warning is logged.
+Note that Stellio 2.39.0 and 2.39.1 do not perform this check: with PostgreSQL 16, they require the timeout to be
+explicitly disabled (`application.transaction-timeout=0s`).
+
 When running Stellio with Docker Compose, use `APPLICATION_TRANSACTION_TIMEOUT`:
 
 ```dotenv

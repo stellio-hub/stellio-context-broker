@@ -1,0 +1,56 @@
+name: Database compatibility
+# Runs the tests of the services using the database against other supported database versions than the default one
+# (cf. docs/admin/supported_database_versions.md)
+on:
+  push:
+    branches:
+      - develop
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '**/db/migration/**'
+      - '.github/workflows/db-compatibility.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    name: Test with ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          # oldest supported combination of PostgreSQL, TimescaleDB and PostGIS versions
+          - 'stellio/stellio-timescale-postgis:16-2.26.4-3.6'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # Same JDK setup as in the build workflow (JDK 21 for the Gradle daemon, JDK 25 for the toolchain)
+      - name: Set up JDK 21
+        id: setup-jdk21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: 'gradle'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          cache-provider: basic
+      - name: Test
+        env:
+          JAVA_HOME: ${{ steps.setup-jdk21.outputs.path }}
+          STELLIO_TEST_TIMESCALE_IMAGE: ${{ matrix.image }}
+        run: ./gradlew :search-service:test :subscription-service:test
+      - name: Publish unit test results
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f
+        if: (!cancelled())
+        with:
+          check_name: 'Test results (${{ matrix.image }})'
+          files: '**/test-results/**/TEST-*.xml'

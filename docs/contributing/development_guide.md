@@ -93,7 +93,8 @@ git merge develop
 ```
 
 * Update version number in `build.gradle.kts` (`allprojects.version` near the bottom of the file) and in `.env` (`STELLIO_DOCKER_TAG` environment variable)
-* Commit the modification using the following template message
+* For a new minor version (`x.y.0`), add a row for it in the table of [supported database versions](../admin/supported_database_versions.md) (default image, supported PostgreSQL versions, minimum TimescaleDB and PostGIS versions). For a patch version, only update the existing row if one of these versions changed
+* Commit the modifications using the following template message
 
 ```
 git commit -am "chore: upgrade version to x.y.z"
@@ -107,7 +108,9 @@ git push origin master
 
 The CI will then create and publish Docker images tagged with the published version number in https://hub.docker.com/u/stellio.
 
-* On GitHub, check and publish the release notes in https://github.com/stellio-hub/stellio-context-broker/releases
+* On GitHub, check and publish the release notes in https://github.com/stellio-hub/stellio-context-broker/releases. Before publishing them:
+    * if the release requires a manual action (database upgrade, configuration change, data migration, ...), add an "Upgrade action required" section at the top of the release notes, linking to the corresponding upgrade guide
+    * if a PostgreSQL, TimescaleDB or PostGIS version will no longer be supported in a future release, announce it in the release notes, at least six months in advance
 
 ## Contributing
 

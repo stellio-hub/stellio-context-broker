@@ -14,8 +14,13 @@ interface WithTimescaleContainer {
         private const val DB_USER = "stellio_subscription"
         private const val DB_PASSWORD = "stellio_subscription_db_password"
 
+        private const val DEFAULT_TIMESCALE_IMAGE = "stellio/stellio-timescale-postgis:18-2.31.0-3.7"
+
+        // allows the CI to run the tests against other supported versions (see db-compatibility.yml workflow)
+        private const val TIMESCALE_IMAGE_ENV_VAR = "STELLIO_TEST_TIMESCALE_IMAGE"
+
         private val timescaleImage: DockerImageName =
-            DockerImageName.parse("stellio/stellio-timescale-postgis:18-2.31.0-3.7")
+            DockerImageName.parse(System.getenv(TIMESCALE_IMAGE_ENV_VAR) ?: DEFAULT_TIMESCALE_IMAGE)
                 .asCompatibleSubstituteFor("postgres")
 
         private val timescaleContainer = GenericContainer<Nothing>(timescaleImage).apply {

@@ -4,6 +4,13 @@ This note describes the necessary steps to upgrade to Stellio 2.37.0
 
 ## Upgrade to PostgreSQL 18 and TimescaleDB 2.29.2
 
+> **Note:** this upgrade can be postponed. Stellio 2.37.0 and later releases still support PostgreSQL 16 (see
+> [supported database versions](supported_database_versions.md)), so you can upgrade the Stellio services while keeping
+> your current database, by keeping your current `postgres` image instead of the one from the release. TimescaleDB and
+> PostGIS can still be upgraded in place on PostgreSQL 16, for instance with the `16-2.31.0-3.7` image. Plan the move
+> to a newer PostgreSQL major version in a maintenance window that suits you, before PostgreSQL 16 reaches its end of
+> support.
+
 This release moves the Docker image used by the `postgres` service from
 `stellio/stellio-timescale-postgis:16-2.26.4-3.6` to `stellio/stellio-timescale-postgis:18-2.29.2-3.6` — a
 **PostgreSQL major version upgrade**, combined with a TimescaleDB upgrade.
@@ -140,3 +147,19 @@ docker compose up -d && docker compose logs -f --tail=100
 
 Confirm `search-service` and `subscription-service` start cleanly and that a few NGSI-LD requests
 work as expected before considering the upgrade complete.
+
+## Alternative: in-place upgrade with `pg_upgrade`
+
+The procedure above is the one we document and test, but its downtime can be significant for large databases. An
+alternative is to use [`pg_upgrade`](https://www.postgresql.org/docs/current/pgupgrade.html), which reuses the existing
+data files instead of dumping and restoring them, or the in-place major version upgrade provided by most managed
+PostgreSQL services (which generally relies on `pg_upgrade`).
+
+TimescaleDB supports this kind of upgrade, provided that the same TimescaleDB version is installed with both the old
+and the new PostgreSQL versions: as for the procedure above, first upgrade TimescaleDB while still on PostgreSQL 16
+(step 2). The PostGIS extension must also be available with the new PostgreSQL version. Refer to the
+[TimescaleDB documentation](https://www.tigerdata.com/docs/self-hosted/latest/upgrades/upgrade-pg) and to the
+documentation of your provider for the details.
+
+We have not tested this procedure with Stellio, so take a backup first and validate it on a copy of your data before
+applying it in production.

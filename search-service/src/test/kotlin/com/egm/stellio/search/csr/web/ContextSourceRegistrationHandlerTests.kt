@@ -10,11 +10,13 @@ import com.egm.stellio.search.csr.service.ContextSourceRegistrationService
 import com.egm.stellio.shared.config.ApplicationProperties
 import com.egm.stellio.shared.model.AlreadyExistsException
 import com.egm.stellio.shared.model.ResourceNotFoundException
+import com.egm.stellio.shared.util.APIC_HEADER_LINK
 import com.egm.stellio.shared.util.AQUAC_HEADER_LINK
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.MOCK_USER_SUB
 import com.egm.stellio.shared.util.RESULTS_COUNT_HEADER
+import com.egm.stellio.shared.util.ngsiLdDateTime
 import com.egm.stellio.shared.util.toUri
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.coEvery
@@ -127,10 +129,12 @@ class ContextSourceRegistrationHandlerTests {
         val contextSourceRegistration = ContextSourceRegistration(id = id, endpoint = endpoint)
 
         coEvery {
-            contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any())
+            contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any(), true)
         } returns listOf(contextSourceRegistration)
 
-        coEvery { contextSourceRegistrationService.getContextSourceRegistrationsCount(any()) } returns 1.right()
+        coEvery {
+            contextSourceRegistrationService.getContextSourceRegistrationsCount(any(), true)
+        } returns 1.right()
 
         webClient.get()
             .uri("$csrUri?id=$id")
@@ -138,7 +142,7 @@ class ContextSourceRegistrationHandlerTests {
             .expectStatus().isOk
             .expectBody()
 
-        coVerify { contextSourceRegistrationService.getContextSourceRegistrations(any(), any()) }
+        coVerify { contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any(), true) }
     }
 
     @Test
@@ -147,10 +151,12 @@ class ContextSourceRegistrationHandlerTests {
 
         coEvery { contextSourceRegistrationService.isCreatorOf(any(), any()) } returns true.right()
         coEvery {
-            contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any())
+            contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any(), true)
         } returns listOf(contextSourceRegistration)
 
-        coEvery { contextSourceRegistrationService.getContextSourceRegistrationsCount(any()) } returns 1.right()
+        coEvery {
+            contextSourceRegistrationService.getContextSourceRegistrationsCount(any(), true)
+        } returns 1.right()
 
         webClient.get()
             .uri("$csrUri?id=$id&count=true")
@@ -159,7 +165,7 @@ class ContextSourceRegistrationHandlerTests {
             .expectHeader().exists(RESULTS_COUNT_HEADER)
             .expectBody()
 
-        coVerify { contextSourceRegistrationService.getContextSourceRegistrations(any(), any()) }
+        coVerify { contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any(), true) }
     }
 
     @Test
@@ -312,6 +318,39 @@ class ContextSourceRegistrationHandlerTests {
         coVerify { contextSourceRegistrationService.getById(contextSourceRegistrationId) }
 
         confirmVerified(contextSourceRegistrationService)
+    }
+
+    @Test
+    fun `update contextSourceRegistration should remove expiresAt when it is set to NGSI-LD Null`() = runTest {
+        coEvery { contextSourceRegistrationService.getById(any()) } returns
+            gimmeRawCSR(id = id).copy(expiresAt = ngsiLdDateTime().plusDays(1)).right()
+        coEvery { contextSourceRegistrationService.upsert(any()) } returns Unit.right()
+
+        webClient.patch()
+            .uri("/ngsi-ld/v1/csourceRegistrations/$id")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .bodyValue("""{ "expiresAt": "urn:ngsi-ld:null" }""")
+            .exchange()
+            .expectStatus().isNoContent
+
+        coVerify { contextSourceRegistrationService.upsert(match { it.id == id && it.expiresAt == null }) }
+    }
+
+    @Test
+    fun `update contextSourceRegistration should return a 400 if the id is removed`() = runTest {
+        coEvery { contextSourceRegistrationService.getById(any()) } returns gimmeRawCSR(id = id).right()
+
+        webClient.patch()
+            .uri("/ngsi-ld/v1/csourceRegistrations/$id")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .bodyValue("""{ "id": "urn:ngsi-ld:null" }""")
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo("https://uri.etsi.org/ngsi-ld/errors/BadRequestData")
+
+        coVerify(exactly = 0) { contextSourceRegistrationService.upsert(any()) }
     }
 
     @Test

@@ -35,4 +35,25 @@ class EntityTypeSelectorTests {
         val types = typeString.split(',')
         assertEquals(result.toBoolean(), areTypesInSelection(types, entityTypeSelection))
     }
+
+    @ParameterizedTest
+    @CsvSource(
+        "'type1', true",
+        "'*', true",
+        "'type1,(type2;(type3|(type4;type5)))', true",
+        "'', false",
+        "' ', false",
+        "',', false",
+        "'type1|', false",
+        "'type1;;type2', false",
+        "'(type1', false",
+        "'type1)(', false",
+        "'()', false",
+    )
+    fun `isValidTypeSelection should reject blank operands and unbalanced parentheses`(
+        entityTypeSelection: EntityTypeSelection,
+        result: Boolean
+    ) {
+        assertEquals(result, entityTypeSelection.isValidTypeSelection())
+    }
 }

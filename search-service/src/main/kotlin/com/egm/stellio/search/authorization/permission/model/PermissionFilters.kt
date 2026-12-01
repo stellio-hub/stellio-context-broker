@@ -5,7 +5,7 @@ import arrow.core.raise.either
 import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.queryparameter.QueryParameter
 import com.egm.stellio.shared.util.Sub
-import com.egm.stellio.shared.util.expandTypeSelection
+import com.egm.stellio.shared.util.parseTypeSelection
 import com.egm.stellio.shared.util.toListOfUri
 import com.egm.stellio.shared.util.validateScopeQ
 import org.springframework.util.MultiValueMap
@@ -37,7 +37,7 @@ data class PermissionFilters(
             val action = queryParams.getFirst(QueryParameter.ACTION.key)?.let { Action.fromString(it).bind() }
             val assignee = queryParams.getFirst(QueryParameter.ASSIGNEE.key)
             val assigner = queryParams.getFirst(QueryParameter.ASSIGNER.key)
-            val targetType = expandTypeSelection(queryParams.getFirst(QueryParameter.TARGET_TYPE.key), contexts)
+            val targetType = parseTypeSelection(queryParams.getFirst(QueryParameter.TARGET_TYPE.key), contexts).bind()
             val targetScope = validateScopeQ(queryParams.getFirst(QueryParameter.TARGET_SCOPEQ.key)).bind()
 
             PermissionFilters(ids, action, assignee, assigner, targetType, targetScope, kind)

@@ -352,6 +352,8 @@ object ErrorMessages {
 
         const val MISSING_REQUIRED_QUERY_PARAMETER_MESSAGE =
             "One of 'type', 'attrs', 'q', 'geoQ' must be provided in the query unless local is true"
+        const val MISSING_REQUIRED_QUERY_MEMBER_MESSAGE =
+            "One of 'entities', 'attrs', 'q', 'geoQ' must be provided in the query unless local is true"
         const val MISSING_REQUIRED_PURGE_QUERY_PARAMETER_MESSAGE =
             "One of 'type', 'drop', 'keep', 'q', 'geoQ' must be provided in the query unless local is true"
         const val KEEP_AND_DROP_BOTH_PROVIDED_MESSAGE =
@@ -375,6 +377,8 @@ object ErrorMessages {
 
         fun invalidIdPatternMessage(idPattern: String?) = "Invalid pattern in parameter 'idPattern': $idPattern"
         const val INVALID_ID_PATTERN_MESSAGE = "Invalid pattern in member 'idPattern'"
+        fun invalidTypeSelectionMessage(typeSelection: String) =
+            "Invalid type selection: '$typeSelection'"
 
         fun invalidNearGeorelExpressionMessage(georel: String) = "Invalid expression for 'near' georel: $georel"
         fun invalidGeorelParameterMessage(georel: String) = "Invalid 'georel' parameter provided: $georel"

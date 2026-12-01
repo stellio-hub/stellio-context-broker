@@ -5,6 +5,7 @@ import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.KeyValuePair
 import com.egm.stellio.shared.model.NGSILD_CSR_TERM
 import com.egm.stellio.shared.model.NGSILD_EXPIRES_AT_TERM
+import com.egm.stellio.shared.model.NGSILD_ID_TERM
 import com.egm.stellio.shared.model.NGSILD_NULL
 import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
@@ -379,6 +380,56 @@ class ContextSourceRegistrationTests {
         csr.mergeWithFragment(mapOf(NGSILD_EXPIRES_AT_TERM to newExpiresAt.toString()), APIC_COMPOUND_CONTEXTS)
             .shouldSucceedWith {
                 assertTrue(newExpiresAt.isEqual(it.expiresAt))
+            }
+    }
+
+    @Test
+    fun `validate should reject a CSR without information`() = runTest {
+        val csr = gimmeRawCSR(information = emptyList())
+
+        csr.validate()
+            .shouldFailWith {
+                it is BadRequestDataException &&
+                    it.message == "Member 'information' must contain at least one element"
+            }
+    }
+
+    @Test
+    fun `mergeWithFragment should reject a fragment removing the id`() = runTest {
+        val csr = gimmeRawCSR()
+
+        csr.mergeWithFragment(mapOf(NGSILD_ID_TERM to NGSILD_NULL), APIC_COMPOUND_CONTEXTS)
+            .shouldFailWith {
+                it is BadRequestDataException &&
+                    it.message == "The id of context source registration ${csr.id} cannot be modified"
+            }
+    }
+
+    @Test
+    fun `mergeWithFragment should reject a fragment changing the id`() = runTest {
+        val csr = gimmeRawCSR()
+
+        csr.mergeWithFragment(
+            mapOf(NGSILD_ID_TERM to "urn:ngsi-ld:ContextSourceRegistration:other"),
+            APIC_COMPOUND_CONTEXTS
+        ).shouldFailWith { it is BadRequestDataException }
+    }
+
+    @Test
+    fun `mergeWithFragment should accept a fragment containing the same id`() = runTest {
+        val csr = gimmeRawCSR()
+
+        csr.mergeWithFragment(mapOf(NGSILD_ID_TERM to csr.id.toString()), APIC_COMPOUND_CONTEXTS)
+            .shouldSucceedWith { assertEquals(csr.id, it.id) }
+    }
+
+    @Test
+    fun `mergeWithFragment should make the CSR invalid when information is removed`() = runTest {
+        val csr = gimmeRawCSR()
+
+        csr.mergeWithFragment(mapOf("information" to NGSILD_NULL), APIC_COMPOUND_CONTEXTS)
+            .shouldSucceedWith {
+                it.validate().shouldFail { error -> assertInstanceOf<BadRequestDataException>(error) }
             }
     }
 

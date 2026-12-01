@@ -338,6 +338,22 @@ class ContextSourceRegistrationHandlerTests {
     }
 
     @Test
+    fun `update contextSourceRegistration should return a 400 if the id is removed`() = runTest {
+        coEvery { contextSourceRegistrationService.getById(any()) } returns gimmeRawCSR(id = id).right()
+
+        webClient.patch()
+            .uri("/ngsi-ld/v1/csourceRegistrations/$id")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .bodyValue("""{ "id": "urn:ngsi-ld:null" }""")
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo("https://uri.etsi.org/ngsi-ld/errors/BadRequestData")
+
+        coVerify(exactly = 0) { contextSourceRegistrationService.upsert(any()) }
+    }
+
+    @Test
     fun `update contextSourceRegistration should return a 400 if JSON-LD context is not correct`() = runTest {
         val jsonLdFile = ClassPathResource("/ngsild/csr/csr_update.json")
 

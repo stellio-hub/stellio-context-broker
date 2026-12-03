@@ -3,6 +3,7 @@ package com.egm.stellio.search.authorization.permission.model
 import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.toNgsiLdAttribute
 import com.egm.stellio.shared.util.AuthContextModel.AUTH_TERM_SAP
+import com.egm.stellio.shared.util.ErrorMessages.Permission.invalidActionMessage
 import com.egm.stellio.shared.util.JsonLdUtils.expandAttribute
 import com.egm.stellio.shared.util.shouldFail
 import com.egm.stellio.shared.util.shouldSucceedAndResult
@@ -101,7 +102,7 @@ class ActionTests {
                 .toNgsiLdAttribute()
                 .shouldSucceedAndResult()
 
-        val expectedMessage = "Invalid action: 'someValue', must be 'own', 'admin', 'write', or 'read'"
+        val expectedMessage = invalidActionMessage("someValue")
 
         ngsiLdAttribute.getSpecificAccessPolicy()
             .shouldFail {

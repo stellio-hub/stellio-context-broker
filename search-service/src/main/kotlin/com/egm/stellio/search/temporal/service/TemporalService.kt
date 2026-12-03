@@ -13,6 +13,7 @@ import com.egm.stellio.shared.model.ExpandedAttributes
 import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.NGSILD_OBSERVED_AT_IRI
+import com.egm.stellio.shared.model.NGSILD_SCOPE_IRI
 import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.addCoreMembers
 import com.egm.stellio.shared.model.getMemberValueAsDateTime
@@ -32,6 +33,7 @@ class TemporalService(
 
     enum class CreateOrUpdateResult { CREATED, UPSERTED }
 
+    @Transactional
     suspend fun createOrUpdateTemporalEntity(
         entityId: URI,
         jsonLdTemporalEntity: ExpandedEntity
@@ -64,15 +66,12 @@ class TemporalService(
         jsonLdTemporalEntity: ExpandedEntity,
         sortedJsonLdInstances: ExpandedAttributes
     ): Either<APIException, Unit> = either {
-        authorizationService.userCanCreateEntities().bind()
-
         val (expandedEntity, ngsiLdEntity) = parseExpandedInstances(sortedJsonLdInstances, jsonLdTemporalEntity).bind()
         entityService.createEntity(ngsiLdEntity, expandedEntity).bind()
         entityService.upsertAttributes(
             entityId,
             sortedJsonLdInstances.removeFirstInstances()
         ).bind()
-        authorizationService.createEntityOwnerRight(entityId).bind()
     }
 
     internal suspend fun upsertTemporalEntity(
@@ -85,6 +84,7 @@ class TemporalService(
         if (isDeleted) {
             val (expandedEntity, ngsiLdEntity) =
                 parseExpandedInstances(sortedJsonLdInstances, jsonLdTemporalEntity).bind()
+            authorizationService.userCanCreateEntity(ngsiLdEntity).bind()
             entityService.createEntityPayload(ngsiLdEntity, expandedEntity, ngsiLdDateTime()).bind()
         }
         entityService.upsertAttributes(
@@ -101,7 +101,8 @@ class TemporalService(
         val expandedEntity = ExpandedEntity(
             sortedJsonLdInstances
                 .keepFirstInstances()
-                .addCoreMembers(jsonLdTemporalEntity.id, jsonLdTemporalEntity.types)
+                .addCoreMembers(jsonLdTemporalEntity.id, jsonLdTemporalEntity.types) +
+                jsonLdTemporalEntity.members.filterKeys { it == NGSILD_SCOPE_IRI }
         )
         val ngsiLdEntity = expandedEntity.toNgsiLdEntity().bind()
 

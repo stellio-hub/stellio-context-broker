@@ -85,7 +85,7 @@ class EntityEventServiceIntegrationTests : WithTimescaleContainer, WithKafkaCont
         sentPayloads.clear()
         every { kafkaHealthService.isAvailable() } returns true
         every { kafkaTemplate.send(any(), any(), capture(sentPayloads)) } returns CompletableFuture()
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { authorizationService.createEntityOwnerRight(any()) } returns Unit.right()
     }
 

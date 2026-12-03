@@ -24,6 +24,7 @@ import com.egm.stellio.shared.config.ApplicationProperties
 import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.AccessDeniedException
 import com.egm.stellio.shared.model.AlreadyExistsException
+import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.model.Scope
 import com.egm.stellio.shared.model.SeeOtherException
@@ -62,9 +63,13 @@ class PermissionService(
     @Transactional
     suspend fun create(
         permission: Permission,
+        ignoreDuplicate: Boolean = false
     ): Either<APIException, Unit> = either {
         checkExistence(permission.id, true).bind()
-        checkDuplicate(permission).bind()
+        val duplicateCheckResult = checkDuplicate(permission)
+        if (ignoreDuplicate && duplicateCheckResult.leftOrNull() is SeeOtherException)
+            return@either
+        duplicateCheckResult.bind()
         upsert(permission).bind()
     }
 
@@ -85,7 +90,9 @@ class PermissionService(
                 action,
                 created_at,
                 modified_at,
-                assigner
+                assigner,
+                title,
+                description
             )
             VALUES(
                 :id,
@@ -96,7 +103,9 @@ class PermissionService(
                 :action,
                 :created_at,
                 :modified_at,
-                :assigner
+                :assigner,
+                :title,
+                :description
             ) 
             ON CONFLICT (id) 
                 DO UPDATE SET target_id = :target_id,
@@ -106,7 +115,9 @@ class PermissionService(
                     action = :action,
                     created_at = :created_at,
                     modified_at = :modified_at,
-                    assigner = :assigner
+                    assigner = :assigner,
+                    title = :title,
+                    description = :description
             """.trimIndent()
         databaseClient.sql(insertStatement)
             .bind("id", permission.id)
@@ -114,10 +125,12 @@ class PermissionService(
             .bind("target_scopes", permission.target.scopes?.toTypedArray())
             .bind("target_types", permission.target.types?.toTypedArray())
             .bind("assignee", permission.assignee)
-            .bind("action", permission.action.value)
+            .bind("action", permission.action.sorted().map { it.value }.toTypedArray())
             .bind("created_at", permission.createdAt)
             .bind("modified_at", permission.modifiedAt)
             .bind("assigner", permission.assigner)
+            .bind("title", permission.title)
+            .bind("description", permission.description)
             .execute().bind()
     }
 
@@ -189,7 +202,7 @@ class PermissionService(
                 AND assignee = :assignee
             """.trimIndent()
         )
-            .bind("action", permission.action.value)
+            .bind("action", permission.action.sorted().map { it.value }.toTypedArray())
             .bind("assignee", permission.assignee)
             .allToMappedList { toUri(it["id"]) }
             .let {
@@ -217,7 +230,9 @@ class PermissionService(
                 action,
                 created_at,
                 modified_at,
-                assigner
+                assigner,
+                title,
+                description
             FROM permission  
             WHERE id = :id
             """.trimIndent()
@@ -257,7 +272,9 @@ class PermissionService(
                 permission.action,
                 permission.created_at,
                 permission.modified_at,
-                permission.assigner
+                permission.assigner,
+                permission.title,
+                permission.description
             FROM permission
             LEFT JOIN entity_payload ON permission.target_id = entity_payload.entity_id
             WHERE $filterQuery 
@@ -316,7 +333,8 @@ class PermissionService(
                 SELECT target_id 
                 FROM permission
                 WHERE assignee = :sub
-                AND action = 'own'
+                AND 'own' = ANY(action)
+                AND target_id IS NOT NULL
                 """.trimIndent()
             )
             .bind("sub", subjectId)
@@ -329,66 +347,84 @@ class PermissionService(
     ): Either<APIException, Boolean> = either {
         val claims = subjectReferentialService.getCurrentSubjectClaims().bind()
 
-        claims.containStellioAdmin() || hasPermissionOnEntity(claims, entityId, action.getIncludedIn()).bind()
+        claims.containStellioAdmin() || hasPermissionOnEntity(claims, entityId, action).bind()
     }
+
+    internal suspend fun hasCreateGrant(claims: Claims, entity: NgsiLdEntity): Either<APIException, Boolean> =
+        permissionQueryForEntity(
+            claims,
+            entity.id,
+            Action.CREATE,
+            "SELECT CAST(:types AS text[]) AS types, CAST(:scopes AS text[]) AS scopes"
+        )
+            .bind("types", entity.types.toTypedArray())
+            .bind("scopes", entity.scopes.orEmpty().ifEmpty { listOf("@none") }.toTypedArray())
+            .oneToResult { it["count"] as Long >= 1L }
 
     private suspend fun hasPermissionOnEntity(
         claims: Claims,
         entityId: URI,
-        actions: Set<Action>
-    ): Either<APIException, Boolean> = databaseClient
+        action: Action
+    ): Either<APIException, Boolean> = permissionQueryForEntity(
+        claims,
+        entityId,
+        action,
+        "SELECT types, scopes FROM entity_payload WHERE entity_id = :entity_id"
+    ).oneToResult { it["count"] as Long >= 1L }
+
+    private fun permissionQueryForEntity(
+        claims: Claims,
+        entityId: URI,
+        action: Action,
+        entitySource: String
+    ): DatabaseClient.GenericExecuteSpec = databaseClient
         .sql(
             """
-                WITH entity AS (
-                    SELECT
-                        entity_id,
-                        types,
-                        COALESCE(scopes, ARRAY['@none']) as scopes
-                    FROM entity_payload
-                    WHERE entity_id = :entity_id
-                )
-                
                 SELECT COUNT(id) as count
                 FROM permission
-                LEFT JOIN entity ON TRUE
+                LEFT JOIN ($entitySource) AS entity ON TRUE
                 WHERE ${buildIsAssigneeFilter(claims)}
                 AND (
                     target_id = :entity_id
                     OR (
                         permission.target_id is null 
                         AND
-                        (permission.target_scopes is null OR permission.target_scopes && entity.scopes)
+                        entity.types IS NOT NULL
+                        AND
+                        (permission.target_scopes is null OR permission.target_scopes &&
+                            COALESCE(entity.scopes, ARRAY['@none']))
                         AND
                         (permission.target_types is null OR permission.target_types && entity.types)
                     )
                 )
-                AND action IN(:actions)
+                AND action && :actions
             """.trimIndent()
         )
         .bind("entity_id", entityId)
-        .bind("actions", actions.map { it.value })
-        .oneToResult { it["count"] as Long >= 1L }
+        .bind("actions", action.includedIn().map { it.value }.toTypedArray())
 
     fun buildAsRightOnEntityFilter(
         action: Action,
-        uuids: List<Sub>
+        uuids: List<Sub>,
+        entityIdColumn: String = "entity_payload.entity_id"
     ): String = """
         (
             -- You have the right on an entity
             -- if you have a permission targeting the entity id
-            entity_payload.entity_id in (
+            $entityIdColumn in (
               SELECT target_id
               FROM permission
               WHERE ${buildIsAssigneeFilter(uuids)}
               AND target_id IS NOT NULL
-              AND action IN ${action.includedInToSqlList()}
+              AND action && ${action.includedInSql()}
            ) 
            OR 
            -- if you have a permission on a type and a scope of the entity
            exists (
                SELECT 1
                FROM candidate_permissions as cp
-               WHERE (cp.target_types is null OR cp.target_types && types)
+               WHERE entity_payload.entity_id IS NOT NULL
+               AND (cp.target_types is null OR cp.target_types && types)
                AND (cp.target_scopes is null OR cp.target_scopes && COALESCE(scopes, ARRAY['@none']))
            )
         )
@@ -403,44 +439,35 @@ class PermissionService(
 
         val claims = subjectReferentialService.getCurrentSubjectClaims().bind()
 
-        if (!claims.containStellioAdmin() &&
-            !subjectsHavePermissionsOnTarget(claims, target, action.getIncludedIn()).bind()
-        )
+        if (!claims.containStellioAdmin() && !subjectsHavePermissionsOnTarget(claims, target, action).bind())
             AccessDeniedException(unauthorizedTargetMessage(target.toString())).left().bind()
         else Unit.right()
     }
 
+    // TODO check this change
     private suspend fun subjectsHavePermissionsOnTarget(
         claims: Claims,
         target: TargetAsset,
-        actions: Set<Action>
+        action: Action
     ): Either<APIException, Boolean> {
         if (target.isTargetingEntity())
-            return hasPermissionOnEntity(
-                claims,
-                target.id!!,
-                actions
-            )
-        val typesFilters = target.types?.let {
-            "target_types @> ${target.types.toSqlArray()}"
-        }
-        val scopesFilters = target.scopes?.let {
-            "target_scopes @> ${target.scopes.toSqlArray()}"
-        }
-        val scopesAndTypesFilters = listOfNotNull(typesFilters, scopesFilters).joinToString(" AND ")
+            return hasPermissionOnEntity(claims, target.id!!, action)
 
         return databaseClient
             .sql(
                 """
                 SELECT COUNT(id) as count
                 FROM permission
-                LEFT JOIN entity_payload ON permission.target_id = entity_payload.entity_id
                 WHERE ${buildIsAssigneeFilter(claims)}
-                AND $scopesAndTypesFilters
-                AND action IN(:actions)
+                AND target_id IS NULL
+                AND (target_types IS NULL OR target_types @> :types)
+                AND (target_scopes IS NULL OR target_scopes @> :scopes)
+                AND action && :actions
                 """.trimIndent()
             )
-            .bind("actions", actions.map { it.value })
+            .bind("types", target.types?.toTypedArray())
+            .bind("scopes", target.scopes?.toTypedArray())
+            .bind("actions", action.includedIn().map { it.value }.toTypedArray())
             .oneToResult { it["count"] as Long >= 1L }
     }
 
@@ -464,13 +491,14 @@ class PermissionService(
             if (claims.containStellioAdmin())
                 "" to "true"
             else {
-                val withClause = buildCandidatePermissionsWithStatement(Action.ADMIN, claims)
+                val withClause = buildCandidatePermissionsWithStatement(Action.MANAGE, claims)
+                val entityFilter = buildAsRightOnEntityFilter(Action.MANAGE, claims, "permission.target_id")
                 val filterClause = """
                 (
                     -- if the permission target an entity, you need to admin this entity
                     (
                         target_id is not null 
-                        AND ${buildAsRightOnEntityFilter(Action.ADMIN, claims)}
+                        AND $entityFilter
                     )   
                     OR
                     -- if the permission target types and scopes, you need to administrate this types and scopes
@@ -500,7 +528,7 @@ class PermissionService(
             FROM permission
             WHERE ${buildIsAssigneeFilter(claims)}
             AND target_id IS NULL
-            AND action IN ${action.includedInToSqlList()}
+            AND action && ${action.includedInSql()}
         )
     """.trimIndent()
 
@@ -508,9 +536,7 @@ class PermissionService(
         permissionFilters: PermissionFilters
     ): Either<APIException, String> = either {
         val actionFilter = permissionFilters.action?.let { action ->
-            """
-            action in ${action.includedInToSqlList()}
-            """.trimIndent()
+            "action && ${action.includedInSql()}"
         }
 
         val assigneeFilter = permissionFilters.assignee?.let {
@@ -570,9 +596,11 @@ class PermissionService(
                     types = toOptionalList(row["target_types"]),
                     scopes = toOptionalList(row["target_scopes"])
                 ),
-                action = Action.fromString(row["action"] as String).bind(),
-                assigner = row["assigner"] as String,
-                assignee = row["assignee"] as String
+                action = toList<String>(row["action"]).map { Action.fromString(it).bind() }.toSet(),
+                assigner = row["assigner"] as? String,
+                assignee = row["assignee"] as String,
+                title = row["title"] as? String,
+                description = row["description"] as? String
             )
         }
     }

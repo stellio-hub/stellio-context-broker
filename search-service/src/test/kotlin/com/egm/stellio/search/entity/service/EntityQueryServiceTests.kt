@@ -130,7 +130,7 @@ class EntityQueryServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `queryEntities should return a list of JSON-LD entities when querying entities`() = runTest {
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { authorizationService.createEntityOwnerRight(any()) } returns Unit.right()
         coEvery { authorizationService.getAccessRightWithClauseAndFilter() } returns null
 

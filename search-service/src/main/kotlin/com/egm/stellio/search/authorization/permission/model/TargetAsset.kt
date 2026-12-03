@@ -9,6 +9,7 @@ import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.Scope
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.atLeastOneRequiredMessage
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.cannotSpecifyWhenPresent
+import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.invalidUriMessage
 import com.egm.stellio.shared.util.JsonLdUtils.compactTerm
 import com.egm.stellio.shared.util.JsonLdUtils.expandJsonLdTerm
 import com.fasterxml.jackson.annotation.JsonFormat
@@ -37,6 +38,8 @@ data class TargetAsset(
             BadRequestDataException(atLeastOneRequiredMessage("id", "types", "scopes")).left()
         } else if (id != null && (types != null || scopes != null)) {
             BadRequestDataException(cannotSpecifyWhenPresent("id", "types", "scopes")).left()
+        } else if (id != null && !id.isAbsolute) {
+            BadRequestDataException(invalidUriMessage(id.toString())).left()
         } else { Unit.right() }
 
     @JsonIgnore

@@ -79,7 +79,7 @@ class EntityServiceQueriesTests : WithTimescaleContainer, WithKafkaContainer() {
         val fourthRawEntity = loadSampleData("beekeeper.jsonld")
         val fifthRawEntity = loadSampleData("apiary.jsonld")
 
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { attributeInstanceService.create(any()) } returns Unit.right()
         coEvery { authorizationService.createEntityOwnerRight(any()) } returns Unit.right()
         coEvery { authorizationService.createScopesOwnerRights(any()) } returns Unit.right()

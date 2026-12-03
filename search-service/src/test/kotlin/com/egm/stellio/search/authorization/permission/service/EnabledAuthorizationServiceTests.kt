@@ -16,9 +16,7 @@ import com.egm.stellio.shared.util.AuthContextModel.GROUP_ENTITY_PREFIX
 import com.egm.stellio.shared.util.AuthContextModel.GROUP_TYPE
 import com.egm.stellio.shared.util.AuthContextModel.USER_ENTITY_PREFIX
 import com.egm.stellio.shared.util.AuthContextModel.USER_TYPE
-import com.egm.stellio.shared.util.CREATION_ROLES
 import com.egm.stellio.shared.util.GlobalRole.STELLIO_ADMIN
-import com.egm.stellio.shared.util.GlobalRole.STELLIO_CREATOR
 import com.egm.stellio.shared.util.shouldFail
 import com.egm.stellio.shared.util.shouldSucceed
 import com.egm.stellio.shared.util.shouldSucceedWith
@@ -29,7 +27,6 @@ import io.mockk.coVerify
 import io.mockk.coVerifyAll
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -59,22 +56,22 @@ class EnabledAuthorizationServiceTests {
     private val entityId02 = "urn:ngsi-ld:Beehive:02".toUri()
 
     @Test
-    fun `userHasOneOfGivenRoles should return false when user has no global role`() = runTest {
+    fun `userIsAdmin should deny a user without the admin role`() = runTest {
         coEvery { subjectReferentialService.getCurrentSubjectClaims() } returns listOf(subjectUuid).right()
 
-        enabledAuthorizationService.userHasOneOfGivenRoles(CREATION_ROLES)
-            .shouldSucceedWith { assertFalse(it) }
+        enabledAuthorizationService.userIsAdmin().shouldFail {
+            assertInstanceOf(AccessDeniedException::class.java, it)
+        }
 
         coVerify { subjectReferentialService.getCurrentSubjectClaims() }
     }
 
     @Test
-    fun `userHasOneOfGivenRoles should return true when user has one of the required roles`() = runTest {
+    fun `userIsAdmin should allow a user with the admin role`() = runTest {
         coEvery { subjectReferentialService.getCurrentSubjectClaims() } returns
-            listOf(subjectUuid, STELLIO_CREATOR.key).right()
+            listOf(subjectUuid, STELLIO_ADMIN.key).right()
 
-        enabledAuthorizationService.userHasOneOfGivenRoles(CREATION_ROLES)
-            .shouldSucceedWith { assertTrue(it) }
+        enabledAuthorizationService.userIsAdmin().shouldSucceed()
 
         coVerify { subjectReferentialService.getCurrentSubjectClaims() }
     }
@@ -125,7 +122,7 @@ class EnabledAuthorizationServiceTests {
         coVerify {
             permissionService.checkHasPermissionOnEntity(
                 eq(entityId01),
-                Action.WRITE
+                Action.UPDATE
             )
         }
     }
@@ -140,40 +137,40 @@ class EnabledAuthorizationServiceTests {
         coVerify {
             permissionService.checkHasPermissionOnEntity(
                 eq(entityId01),
-                Action.WRITE
+                Action.UPDATE
             )
         }
     }
 
     @Test
-    fun `userCanAdminEntity should return an access denied when user cannot admin the entity`() = runTest {
+    fun `userCanDeleteEntity should return an access denied when user cannot delete the entity`() = runTest {
         coEvery { permissionService.checkHasPermissionOnEntity(any(), any()) } returns false.right()
 
-        enabledAuthorizationService.userCanAdminEntity(entityId01)
+        enabledAuthorizationService.userCanDeleteEntity(entityId01)
             .shouldFail {
                 assertInstanceOf(AccessDeniedException::class.java, it)
-                assertEquals("User is not authorized to admin entity urn:ngsi-ld:Beehive:01", it.message)
+                assertEquals("User is not authorized to delete entity urn:ngsi-ld:Beehive:01", it.message)
             }
 
         coVerify {
             permissionService.checkHasPermissionOnEntity(
                 eq(entityId01),
-                Action.ADMIN
+                Action.DELETE
             )
         }
     }
 
     @Test
-    fun `userCanAdminEntity should allow a user that has the right to admin an entity`() = runTest {
+    fun `userCanDeleteEntity should allow a user that has the right to delete an entity`() = runTest {
         coEvery { permissionService.checkHasPermissionOnEntity(any(), any()) } returns true.right()
 
-        enabledAuthorizationService.userCanAdminEntity(entityId01)
+        enabledAuthorizationService.userCanDeleteEntity(entityId01)
             .shouldSucceed()
 
         coVerify {
             permissionService.checkHasPermissionOnEntity(
                 eq(entityId01),
-                Action.ADMIN
+                Action.DELETE
             )
         }
     }
@@ -191,14 +188,14 @@ class EnabledAuthorizationServiceTests {
                 match {
                     it.target == TargetAsset(entityId01) &&
                         it.assignee == subjectUuid &&
-                        it.action == Action.OWN
+                        it.action == setOf(Action.OWN)
                 }
             )
             permissionService.create(
                 match {
                     it.target == TargetAsset(entityId02) &&
                         it.assignee == subjectUuid &&
-                        it.action == Action.OWN
+                        it.action == setOf(Action.OWN)
                 }
             )
         }
@@ -222,7 +219,7 @@ class EnabledAuthorizationServiceTests {
                 match {
                     it.target == TargetAsset(scopes = listOf(scopeB)) &&
                         it.assignee == subjectUuid &&
-                        it.action == Action.OWN
+                        it.action == setOf(Action.OWN)
                 }
             )
         }
@@ -232,7 +229,7 @@ class EnabledAuthorizationServiceTests {
                 match {
                     it.target == TargetAsset(scopes = listOf(scopeA)) &&
                         it.assignee == subjectUuid &&
-                        it.action == Action.OWN
+                        it.action == setOf(Action.OWN)
                 }
             )
         }

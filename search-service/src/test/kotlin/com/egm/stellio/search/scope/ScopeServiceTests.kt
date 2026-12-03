@@ -512,7 +512,7 @@ class ScopeServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `delete should remove the scope and keep the scope history`() = runTest {
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { authorizationService.createEntityOwnerRight(any()) } returns Unit.right()
         coEvery { authorizationService.createScopesOwnerRights(any()) } returns Unit.right()
 
@@ -545,7 +545,7 @@ class ScopeServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `permanentlyDelete should remove the scope, and clear its history`() = runTest {
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { authorizationService.createEntityOwnerRight(any()) } returns Unit.right()
         coEvery { authorizationService.createScopesOwnerRights(any()) } returns Unit.right()
 

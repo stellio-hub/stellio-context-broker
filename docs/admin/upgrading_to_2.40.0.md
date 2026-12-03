@@ -1,0 +1,39 @@
+# Upgrading to 2.40.0
+
+## Permissions rework
+
+The version bring a small rework on the permission mechanism in particular by adding the fine-grained actions: `create`,`update`, `delete`.
+Previously  the `stellio-creator` right was the only way to get access to creation so some changes are needed
+to make the `create` action work properly.
+
+#### Removal of the stellio-creator roles default behavior
+We removed the support of the `stellio-creator` role by default since it is no longer necessary. (`stellio-admin` did not change)
+You can give the `stellio-creator` role his right back by creating the following permission :
+```json
+{}
+```
+[//]: # (todo add payload and allow permission on everything ex: type="*" (other PR)
+
+#### Allowing access to entity creation
+
+Permissions with the `write` or `admin` action now also allow entity creation. To preserve the previous `write`
+behavior, run this SQL in the `stellio_search` database after the 2.40.0 database migrations complete. It converts
+permissions whose only action is `write` to `read` and `update`.
+
+```sql
+UPDATE permission
+SET action = ARRAY['read', 'update']::text[]
+WHERE action = ARRAY['write']::text[];
+```
+
+#### Error on invalid permission attribute names
+Permission no longer silently ignored invalid attribute names (in particular sending `type` instead of `types` previously passed without applying the permission on the targeted types).
+
+#### Validation of the modified payload
+Previous entity provision operations only checked if the user had the right to update the previously existing entity.
+Now the new payload is also checked to make sure that a user don't create/modify an entity to a non permitted type or scope.
+
+[//]: # (todo implement other PR)
+
+ #### Specific access policy
+When creating an entity with a [specific access policy](../user/authentication_and_authorization.md#specific-access-policy) you need to have the `manage` rights on this entity.

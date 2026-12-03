@@ -13,15 +13,17 @@ import com.egm.stellio.search.authorization.subject.service.SubjectReferentialSe
 import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.AccessDeniedException
 import com.egm.stellio.shared.model.ExpandedEntity
+import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.Scope
 import com.egm.stellio.shared.util.ADMIN_ROLES
 import com.egm.stellio.shared.util.AuthContextModel.AUTHENTICATED_SUBJECT
-import com.egm.stellio.shared.util.CREATION_ROLES
-import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToAdminEntityMessage
+import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToCreateEntityMessage
+import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToDeleteEntityMessage
 import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToReadEntityMessage
 import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToUpdateEntityMessage
 import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotHavingRequiredRolesMessage
-import com.egm.stellio.shared.util.GlobalRole
+import com.egm.stellio.shared.util.ErrorMessages.Permission.unauthorizedTargetMessage
+import com.egm.stellio.shared.util.containStellioAdmin
 import com.egm.stellio.shared.util.getSubFromSecurityContext
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
@@ -36,17 +38,18 @@ class EnabledAuthorizationService(
 ) : AuthorizationService {
 
     override suspend fun userIsAdmin(): Either<APIException, Unit> =
-        userHasOneOfGivenRoles(ADMIN_ROLES)
+        subjectReferentialService.getCurrentSubjectClaims()
+            .map { it.containStellioAdmin() }
             .toAccessDecision(userNotHavingRequiredRolesMessage(ADMIN_ROLES))
 
-    override suspend fun userCanCreateEntities(): Either<APIException, Unit> =
-        userHasOneOfGivenRoles(CREATION_ROLES)
-            .toAccessDecision(userNotHavingRequiredRolesMessage(CREATION_ROLES))
+    override suspend fun userCanCreateEntity(entity: NgsiLdEntity): Either<APIException, Unit> =
+        checkHasCreatePermission(entity)
+            .toAccessDecision(userNotAuthorizedToCreateEntityMessage(entity.id))
 
-    internal suspend fun userHasOneOfGivenRoles(
-        roles: Set<GlobalRole>
-    ): Either<APIException, Boolean> = either {
-        subjectReferentialService.getCurrentSubjectClaims().bind().any { it in roles.map { it.key } }
+    private suspend fun checkHasCreatePermission(entity: NgsiLdEntity): Either<APIException, Boolean> = either {
+        val claims = subjectReferentialService.getCurrentSubjectClaims().bind()
+
+        claims.containStellioAdmin() || permissionService.hasCreateGrant(claims, entity).bind()
     }
 
     private fun Either<APIException, Boolean>.toAccessDecision(errorMessage: String) =
@@ -66,14 +69,18 @@ class EnabledAuthorizationService(
     override suspend fun userCanUpdateEntity(entityId: URI): Either<APIException, Unit> =
         userCanDoActionOnEntity(
             entityId,
-            Action.WRITE,
+            Action.UPDATE,
         ).toAccessDecision(userNotAuthorizedToUpdateEntityMessage(entityId))
 
-    override suspend fun userCanAdminEntity(entityId: URI): Either<APIException, Unit> =
+    override suspend fun userCanDeleteEntity(entityId: URI): Either<APIException, Unit> =
         userCanDoActionOnEntity(
             entityId,
-            Action.ADMIN,
-        ).toAccessDecision(userNotAuthorizedToAdminEntityMessage(entityId))
+            Action.DELETE,
+        ).toAccessDecision(userNotAuthorizedToDeleteEntityMessage(entityId))
+
+    override suspend fun userCanManageEntity(entityId: URI): Either<APIException, Unit> =
+        userCanDoActionOnEntity(entityId, Action.MANAGE)
+            .toAccessDecision(unauthorizedTargetMessage(entityId.toString()))
 
     private suspend fun userCanDoActionOnEntity(
         entityId: URI,
@@ -96,7 +103,7 @@ class EnabledAuthorizationService(
                         assignee = subValue,
                         assigner = subValue,
                         target = TargetAsset(id = it),
-                        action = Action.OWN
+                        action = setOf(Action.OWN)
                     )
                 ).bind()
             }
@@ -105,7 +112,7 @@ class EnabledAuthorizationService(
     override suspend fun createScopesOwnerRights(scopes: List<Scope>): Either<APIException, Unit> =
         either {
             if (scopes.isEmpty())
-                return Unit.right()
+                return@either
             val subValue = getSubFromSecurityContext()
             permissionService.getNewScopesFromList(scopes).bind()
                 .parMap {
@@ -114,7 +121,7 @@ class EnabledAuthorizationService(
                             assignee = subValue,
                             assigner = subValue,
                             target = TargetAsset(scopes = listOf(it)),
-                            action = Action.OWN
+                            action = setOf(Action.OWN)
                         )
                     ).bind()
                 }
@@ -128,8 +135,9 @@ class EnabledAuthorizationService(
             assignee = AUTHENTICATED_SUBJECT,
             assigner = getSubFromSecurityContext(),
             target = TargetAsset(id = entityId),
-            action = action
-        )
+            action = setOf(action)
+        ),
+        ignoreDuplicate = true
     )
 
     override suspend fun removeRightsOnEntity(entityId: URI): Either<APIException, Unit> =

@@ -10,7 +10,6 @@ import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.util.AuthContextModel.PUBLIC_SUBJECT
 import com.egm.stellio.shared.util.GlobalRole.STELLIO_ADMIN
-import com.egm.stellio.shared.util.GlobalRole.STELLIO_CREATOR
 import kotlinx.coroutines.reactive.awaitFirst
 import org.springframework.http.HttpHeaders
 import org.springframework.security.core.context.ReactiveSecurityContextHolder
@@ -20,7 +19,6 @@ import reactor.core.publisher.Mono
 import java.net.URI
 
 val ADMIN_ROLES: Set<GlobalRole> = setOf(STELLIO_ADMIN)
-val CREATION_ROLES: Set<GlobalRole> = setOf(STELLIO_CREATOR).plus(ADMIN_ROLES)
 
 object AuthContextModel {
     const val AUTHORIZATION_ONTOLOGY = "https://ontology.eglobalmark.com/authorization#"
@@ -102,7 +100,6 @@ enum class SubjectType {
 }
 
 enum class GlobalRole(val key: String) {
-    STELLIO_CREATOR("stellio-creator"),
     STELLIO_ADMIN("stellio-admin");
 
     companion object {

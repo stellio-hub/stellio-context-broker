@@ -49,6 +49,7 @@ import com.egm.stellio.shared.util.ErrorMessages.Entity.ENTITY_ID_MISMATCH_MESSA
 import com.egm.stellio.shared.util.ErrorMessages.Entity.attributeNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ORDER_BY_WITH_MATCHING_CSR_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidDateParameterMessage
 import com.egm.stellio.shared.util.GEO_JSON_CONTENT_TYPE
 import com.egm.stellio.shared.util.JSON_LD_CONTENT_TYPE
@@ -259,6 +260,11 @@ class EntityHandler(
         val contexts = getContextFromLinkHeaderOrDefault(httpHeaders, applicationProperties.contexts.core).bind()
         val entitiesQuery = composeEntitiesQueryFromGet(applicationProperties.pagination, queryParams, contexts).bind()
             .validateMinimalQueryEntitiesParameters().bind()
+        // TS 104 175 §10.4.3.4: the execution is only distributed when some CSRs match the query
+        ensure(
+            entitiesQuery.local || entitiesQuery.ordering.orderBy.isEmpty() ||
+                !distributedEntityConsumptionService.hasMatchingCSRsForQuery(entitiesQuery)
+        ) { BadRequestDataException(ORDER_BY_WITH_MATCHING_CSR_MESSAGE) }
 
         val (localEntities, localCount) = either {
             val (expandedEntities, count) = entityQueryService.queryEntities(entitiesQuery).bind()

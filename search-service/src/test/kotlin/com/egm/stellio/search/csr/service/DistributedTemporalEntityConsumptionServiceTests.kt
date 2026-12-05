@@ -6,6 +6,7 @@ import com.egm.stellio.search.csr.CsrUtils.gimmeRawCSR
 import com.egm.stellio.search.csr.model.CSRFilters
 import com.egm.stellio.search.csr.model.MiscellaneousPersistentWarning
 import com.egm.stellio.search.csr.model.MiscellaneousWarning
+import com.egm.stellio.search.csr.model.Operation
 import com.egm.stellio.search.csr.model.RegistrationInfo
 import com.egm.stellio.search.csr.model.RevalidationFailedWarning
 import com.egm.stellio.search.support.WithKafkaContainer
@@ -41,6 +42,7 @@ import io.mockk.coVerify
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -446,6 +448,34 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
         verify(
             getRequestedFor(urlPathEqualTo(path))
                 .withQueryParam(QueryParameter.ATTRS.key, containing("temperature"))
+        )
+    }
+
+    @Test
+    fun `hasMatchingCSRsForQuery should return true when a CSR matches the query for the temporal operation`() =
+        runTest {
+            val queryCsf = CSRFilters(operations = Operation.QUERY_TEMPORAL.getMatchingOperations().toList()).csf
+            coEvery {
+                contextSourceRegistrationService.getContextSourceRegistrations(
+                    match { it.csf == queryCsf },
+                    any(),
+                    any()
+                )
+            } returns listOf(gimmeRawCSR())
+
+            assertTrue(
+                distributedTemporalEntityConsumptionService.hasMatchingCSRsForQuery(buildTemporalEntitiesQuery())
+            )
+        }
+
+    @Test
+    fun `hasMatchingCSRsForQuery should return false when no CSR matches the query`() = runTest {
+        coEvery {
+            contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any())
+        } returns emptyList()
+
+        assertFalse(
+            distributedTemporalEntityConsumptionService.hasMatchingCSRsForQuery(buildTemporalEntitiesQuery())
         )
     }
 

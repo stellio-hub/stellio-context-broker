@@ -53,6 +53,7 @@ import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityOrAttrsNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.UNKNOWN_PATH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ORDER_BY_WITH_MATCHING_CSR_MESSAGE
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.INCOMING_TERM
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE
@@ -1588,6 +1589,51 @@ class EntityHandlerTests {
         coVerify(exactly = 0) {
             distributedEntityConsumptionService.distributeQueryEntitiesOperation(any(), any(), any())
         }
+    }
+
+    @Test
+    fun `get entities should return 400 if orderBy is used without local=true and some CSRs match the query`() {
+        coEvery { distributedEntityConsumptionService.hasMatchingCSRsForQuery(any()) } returns true
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&orderBy=id")
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.BAD_REQUEST_DATA.type.toString())
+            .jsonPath("$.title").isEqualTo(ORDER_BY_WITH_MATCHING_CSR_MESSAGE)
+
+        coVerify(exactly = 0) { entityQueryService.queryEntities(any()) }
+    }
+
+    @Test
+    fun `get entities should accept orderBy without local=true if no CSR matches the query`() {
+        initializeQueryEntitiesMocks()
+        coEvery { distributedEntityConsumptionService.hasMatchingCSRsForQuery(any()) } returns false
+        coEvery {
+            entityQueryService.queryEntities(any())
+        } returns Pair(emptyList<ExpandedEntity>(), 0).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&orderBy=id")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody().json("[]")
+    }
+
+    @Test
+    fun `get entities should accept orderBy with local=true without looking for matching CSRs`() {
+        initializeQueryEntitiesMocks()
+        coEvery {
+            entityQueryService.queryEntities(any())
+        } returns Pair(emptyList<ExpandedEntity>(), 0).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&orderBy=id&local=true")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody().json("[]")
+
+        coVerify(exactly = 0) { distributedEntityConsumptionService.hasMatchingCSRsForQuery(any()) }
     }
 
     @Test

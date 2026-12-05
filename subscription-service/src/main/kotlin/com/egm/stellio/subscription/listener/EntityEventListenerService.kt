@@ -10,6 +10,7 @@ import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.OperationNotSupportedException
 import com.egm.stellio.shared.util.JsonUtils.deserializeAs
+import com.egm.stellio.shared.util.JsonUtils.deserializeAsList
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.JsonUtils.deserializeExpandedPayload
 import com.egm.stellio.shared.util.NGSILD_TENANT_HEADER
@@ -58,7 +59,7 @@ class EntityEventListenerService(
                 is EntityDeleteEvent -> handleEntityEvent(
                     tenantName,
                     null,
-                    entityEvent.getEntity(),
+                    entityEvent.getEntity()?.deserializeExpandedPayload(),
                     entityEvent.updatedEntity,
                     NotificationTrigger.ENTITY_DELETED
                 )
@@ -72,14 +73,14 @@ class EntityEventListenerService(
                 is AttributeUpdateEvent -> handleEntityEvent(
                     tenantName,
                     Pair(entityEvent.attributeName, entityEvent.datasetId),
-                    entityEvent.previousPayload,
+                    mapOf(entityEvent.attributeName to listOf(entityEvent.previousPayload.deserializeAsMap())),
                     entityEvent.getEntity(),
                     NotificationTrigger.ATTRIBUTE_UPDATED
                 )
                 is AttributeDeleteEvent -> handleEntityEvent(
                     tenantName,
                     Pair(entityEvent.attributeName, entityEvent.datasetId),
-                    entityEvent.previousPayload,
+                    entityEvent.previousAttribute(),
                     entityEvent.getEntity(),
                     NotificationTrigger.ATTRIBUTE_DELETED
                 )
@@ -92,7 +93,7 @@ class EntityEventListenerService(
     private suspend fun handleEntityEvent(
         tenantName: String,
         updatedAttribute: Pair<ExpandedTerm, URI?>?,
-        previousPayload: String? = null,
+        previousPayload: Map<String, List<Any>>? = null,
         updatedEntity: String,
         notificationTrigger: NotificationTrigger
     ) {
@@ -105,7 +106,7 @@ class EntityEventListenerService(
             notificationService.notifyMatchingSubscribers(
                 tenantName,
                 updatedAttribute,
-                previousPayload?.deserializeExpandedPayload(),
+                previousPayload,
                 expandedEntity,
                 notificationTrigger
             )
@@ -121,4 +122,11 @@ class EntityEventListenerService(
             logger.debug("Notified ${succeeded + failed} subscribers (success : $succeeded / failure : $failed)")
         })
     }
+
+    private fun AttributeDeleteEvent.previousAttribute(): Map<String, List<Any>> =
+        mapOf(
+            attributeName to
+                if (deleteAll) previousPayload.deserializeAsList()
+                else listOf(previousPayload.deserializeAsMap())
+        )
 }

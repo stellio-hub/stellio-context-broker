@@ -149,6 +149,39 @@ class EntityEventService(
         )
     }
 
+    suspend fun publishAttributeDeleteAllEvent(
+        sub: String?,
+        originalEntity: ExpandedEntity,
+        updatedEntity: ExpandedEntity,
+        deleteAttributesOperationsResults: List<SucceededAttributeOperationResult>
+    ) {
+        val tenantName = getTenantFromContext()
+        val attributeName = deleteAttributesOperationsResults.first().attributeName
+        logger.debug(
+            "Sending delete event for all instances of attribute {} of entity {} in tenant {}",
+            attributeName,
+            updatedEntity.id,
+            tenantName
+        )
+        publishAfterCommit(
+            AttributeDeleteEvent(
+                sub,
+                tenantName,
+                updatedEntity.id,
+                updatedEntity.types,
+                attributeName,
+                null,
+                serializeObject(originalEntity.members[attributeName] ?: emptyList<Any>()),
+                injectDeletedAttribute(
+                    serializeObject(updatedEntity.members),
+                    attributeName,
+                    deleteAttributesOperationsResults.map { it.newExpandedValue }
+                ),
+                deleteAll = true
+            )
+        )
+    }
+
     suspend fun publishAttributeDeletesOnEntityDeleteEvent(
         sub: String?,
         originalEntity: ExpandedEntity,
@@ -165,10 +198,10 @@ class EntityEventService(
     internal fun injectDeletedAttribute(
         entityPayload: String,
         attributeName: ExpandedTerm,
-        attributeInstance: ExpandedAttributeInstance
+        attributeInstances: List<ExpandedAttributeInstance>
     ): String {
         val entityPayload = entityPayload.deserializeAsMap().toMutableMap()
-        entityPayload.merge(attributeName, listOf(attributeInstance)) { currentValue, newValue ->
+        entityPayload.merge(attributeName, attributeInstances) { currentValue, newValue ->
             (currentValue as List<Any>).plus(newValue as List<Any>)
         }
 
@@ -312,7 +345,7 @@ class EntityEventService(
             injectDeletedAttribute(
                 serializeObject(updatedEntity.members),
                 attributeName,
-                attributeOperationResult.newExpandedValue
+                listOf(attributeOperationResult.newExpandedValue)
             )
         )
     }

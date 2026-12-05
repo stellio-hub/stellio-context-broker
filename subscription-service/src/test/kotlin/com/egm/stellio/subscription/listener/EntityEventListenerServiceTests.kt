@@ -131,7 +131,29 @@ class EntityEventListenerServiceTests {
             notificationService.notifyMatchingSubscribers(
                 DEFAULT_TENANT_NAME,
                 Pair(TEMPERATURE_IRI, null),
-                any(),
+                match { it[TEMPERATURE_IRI]?.size == 1 },
+                match {
+                    it.id == entityId
+                },
+                NotificationTrigger.ATTRIBUTE_DELETED
+            )
+        }
+        confirmVerified(notificationService)
+    }
+
+    @Test
+    fun `dispatchEntityEvent should transmit all the previous instances of a delete all attribute event`() = runTest {
+        val attributeDeleteAllEvent = loadSampleData("events/entity/attributeDeleteAllEvent.json")
+
+        mockNotificationService()
+
+        entityEventListenerService.dispatchEntityEvent(attributeDeleteAllEvent)
+
+        coVerify(timeout = 1000L) {
+            notificationService.notifyMatchingSubscribers(
+                DEFAULT_TENANT_NAME,
+                Pair(TEMPERATURE_IRI, null),
+                match { it[TEMPERATURE_IRI]?.size == 2 },
                 match {
                     it.id == entityId
                 },

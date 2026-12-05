@@ -102,7 +102,10 @@ data class AttributeDeleteEvent(
     val attributeName: ExpandedTerm,
     val datasetId: URI?,
     val previousPayload: String,
-    val updatedEntity: String
+    val updatedEntity: String,
+    // with deleteAll, the event holds all the deleted instances: previousPayload is then the list of their previous
+    // payloads, and datasetId is null
+    val deleteAll: Boolean = false
 ) : EntityEvent(EventsType.ATTRIBUTE_DELETE, sub, tenantName, entityId, entityTypes) {
     override fun getEntity() = this.updatedEntity
     override fun getAttribute() = this.attributeName

@@ -770,8 +770,11 @@ class EntityService(
             deleteAttributeResults.getSucceededOperations(false)
         ).bind()
 
-        deleteAttributeResults.getSucceededOperations()
-            .forEach {
+        val succeededOperations = deleteAttributeResults.getSucceededOperations()
+        if (deleteAll && succeededOperations.size > 1)
+            entityEventService.publishAttributeDeleteAllEvent(sub, originalEntity, updatedEntity, succeededOperations)
+        else
+            succeededOperations.forEach {
                 entityEventService.publishAttributeDeleteEvent(sub, originalEntity, updatedEntity, it)
             }
     }

@@ -20,6 +20,7 @@ import com.egm.stellio.shared.util.AQUAC_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.JsonLdUtils.expandAttribute
 import com.egm.stellio.shared.util.JsonLdUtils.expandAttributes
 import com.egm.stellio.shared.util.JsonUtils.deserializeAs
+import com.egm.stellio.shared.util.JsonUtils.deserializeAsList
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
 import com.egm.stellio.shared.util.loadSampleData
@@ -554,6 +555,36 @@ class EntityEventServiceTests {
             )
         }
     }
+
+    @Test
+    fun `publishAttributeDeleteAllEvent should publish one ATTRIBUTE_DELETE event with all the deleted instances`() =
+        runTest {
+            val entityWithoutFishName = ExpandedEntity(updatedEntity.members.minus(fishNameProperty))
+
+            entityEventService.publishAttributeDeleteAllEvent(
+                null,
+                originalEntity,
+                entityWithoutFishName,
+                listOf(fishName1DatasetUri, fishName2DatasetUri).map {
+                    SucceededAttributeOperationResult(fishNameProperty, it, OperationStatus.DELETED, emptyMap())
+                }
+            )
+
+            verify(timeout = SEND_TIMEOUT_MS) {
+                kafkaTemplate.send(
+                    any(),
+                    any(),
+                    matchEvent<AttributeDeleteEvent> {
+                        it.deleteAll &&
+                            it.attributeName == fishNameProperty &&
+                            it.datasetId == null &&
+                            it.previousPayload.deserializeAsList().size == 2 &&
+                            (it.updatedEntity.deserializeAsMap()[fishNameProperty] as List<*>).size == 2
+                    }
+                )
+            }
+            verify(exactly = 1) { kafkaTemplate.send(any(), any(), any<String>()) }
+        }
 
     @Test
     fun `publishEntityCreateEvent should flag the request when Kafka is unavailable`() = runTest {

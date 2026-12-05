@@ -97,7 +97,7 @@ fun List<CompactedEntity>.getRelationshipsObjectsWithObjectTypes(): Map<URI, Set
         .filterValues { it.isNotEmpty() }
 
 // all the instances of the attributes of an entity (single and multi-instance attributes), core members excluded
-private fun CompactedEntity.getAttributeInstances(): List<CompactedAttributeInstance> =
+fun CompactedEntity.getAttributeInstances(): List<CompactedAttributeInstance> =
     this.filterKeys { !COMPACTED_ENTITY_CORE_MEMBERS.contains(it) }
         .values
         .flatMap { value ->

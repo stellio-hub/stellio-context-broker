@@ -11,6 +11,7 @@ import com.egm.stellio.search.discovery.model.AttributeTypeInfo
 import com.egm.stellio.search.discovery.model.EntityType
 import com.egm.stellio.search.discovery.model.EntityTypeInfo
 import com.egm.stellio.search.discovery.model.EntityTypeList
+import com.egm.stellio.search.discovery.model.merge
 import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIARY_TERM
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
@@ -144,6 +145,60 @@ class DiscoveryRestrictionUtilsTests {
         val attributeTypeInfo = attributeTypeInfo(NAME_IRI, NAME_TERM, APIARY_TERM)
 
         assertNull(attributeTypeInfo.restrictTo(TEMPERATURE_IRI, csr, APIC_COMPOUND_CONTEXTS))
+    }
+
+    @Test
+    fun `restrictTo should compact the types of an EntityTypeList answered with full IRIs`() {
+        val entityTypeList = EntityTypeList(typeList = listOf(APIARY_IRI, SENSOR_IRI))
+
+        val restricted = entityTypeList.restrictTo(csr, APIC_COMPOUND_CONTEXTS)
+
+        assertEquals(listOf(APIARY_TERM), restricted.typeList)
+    }
+
+    @Test
+    fun `restrictTo should not list a type twice once merged when a Context Source answers with full IRIs`() {
+        val local = EntityTypeList(typeList = listOf(APIARY_TERM))
+        val remote = EntityTypeList(typeList = listOf(APIARY_IRI, BEEHIVE_IRI)).restrictTo(csr, APIC_COMPOUND_CONTEXTS)
+
+        assertEquals(listOf(APIARY_TERM, BEEHIVE_TERM), listOf(local, remote).merge().typeList)
+    }
+
+    @Test
+    fun `restrictTo should compact the attribute names of an EntityType answered with full IRIs`() {
+        val entityTypes = listOf(entityType(APIARY_IRI, APIARY_IRI, NAME_IRI, TEMPERATURE_IRI))
+
+        val restricted = entityTypes.restrictTo(csr, APIC_COMPOUND_CONTEXTS)
+
+        assertEquals(listOf(entityType(APIARY_IRI, APIARY_TERM, NAME_TERM)), restricted)
+    }
+
+    @Test
+    fun `restrictTo should compact the attributes of an AttributeList answered with full IRIs`() {
+        val attributeList = AttributeList(attributeList = listOf(NAME_IRI, TEMPERATURE_IRI))
+
+        val restricted = attributeList.restrictTo(csr, APIC_COMPOUND_CONTEXTS)
+
+        assertEquals(listOf(NAME_TERM, TEMPERATURE_TERM), restricted.attributeList)
+    }
+
+    @Test
+    fun `restrictTo should compact the type names of AttributeDetails answered with full IRIs`() {
+        val attributes = listOf(attributeDetails(NAME_IRI, NAME_IRI, APIARY_IRI, BEEHIVE_IRI))
+
+        val restricted = attributes.restrictTo(csr, APIC_COMPOUND_CONTEXTS)
+
+        assertEquals(listOf(attributeDetails(NAME_IRI, NAME_TERM, APIARY_TERM)), restricted)
+    }
+
+    @Test
+    fun `restrictTo should compact the type names of an AttributeTypeInfo answered with full IRIs`() {
+        val attributeTypeInfo = attributeTypeInfo(TEMPERATURE_IRI, TEMPERATURE_IRI, APIARY_IRI, BEEHIVE_IRI)
+
+        val restricted = attributeTypeInfo.restrictTo(TEMPERATURE_IRI, csr, APIC_COMPOUND_CONTEXTS)
+
+        assertEquals(TEMPERATURE_TERM, restricted?.attributeName)
+        assertEquals(setOf(BEEHIVE_TERM), restricted?.typeNames)
     }
 
     private fun entityType(id: String, typeName: String, vararg attributeNames: String) =

@@ -410,6 +410,9 @@ object ErrorMessages {
         const val PROJECTION_CONSECUTIVE_SEPARATORS_MESSAGE = "Expression cannot contain consecutive separators"
         const val TYPE_WILDCARD_WITH_LOCAL_EQUAL_FALSE = "Cannot use type=* with local=false"
         const val DISTRIBUTION_NOT_IMPLEMENTED = "The distribution is not yet implemented on this endpoint"
+        const val ORDER_BY_WITH_MATCHING_CSR_MESSAGE =
+            "Ordering is only supported on a query limited to the local scope, " +
+                "and some Context Source Registrations match the query: add local=true to the request"
 
         fun projectionInvalidCharactersMessage(invalidChars: String) = "Invalid characters in the value ($invalidChars)"
     }

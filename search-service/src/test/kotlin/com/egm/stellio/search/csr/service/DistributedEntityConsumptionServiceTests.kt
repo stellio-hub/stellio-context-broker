@@ -7,6 +7,7 @@ import com.egm.stellio.search.csr.model.CSRFilters
 import com.egm.stellio.search.csr.model.EntityInfo
 import com.egm.stellio.search.csr.model.MiscellaneousPersistentWarning
 import com.egm.stellio.search.csr.model.MiscellaneousWarning
+import com.egm.stellio.search.csr.model.Operation
 import com.egm.stellio.search.csr.model.RegistrationInfo
 import com.egm.stellio.search.csr.model.RevalidationFailedWarning
 import com.egm.stellio.search.entity.model.EntitiesQueryFromGet
@@ -51,6 +52,7 @@ import io.mockk.coVerify
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -83,6 +85,8 @@ class DistributedEntityConsumptionServiceTests : WithTimescaleContainer, WithKaf
     private val apiaryId = "urn:ngsi-ld:Apiary:TEST"
 
     private val emptyParams = LinkedMultiValueMap<String, String>()
+    private val queryWithNoFilter =
+        EntitiesQueryFromGet(paginationQuery = PaginationQuery(0, 30), contexts = emptyList())
     private val entityWithSysAttrs =
         """
         {
@@ -512,5 +516,28 @@ class DistributedEntityConsumptionServiceTests : WithTimescaleContainer, WithKaf
             getRequestedFor(urlPathEqualTo(path))
                 .withHeader("NGSILD-Tenant", equalTo("urn:ngsi-ld:tenant:01"))
         )
+    }
+
+    @Test
+    fun `hasMatchingCSRsForQuery should return true when a CSR matches the query for the query operation`() = runTest {
+        val queryCsf = CSRFilters(operations = Operation.QUERY_ENTITY.getMatchingOperations().toList()).csf
+        coEvery {
+            contextSourceRegistrationService.getContextSourceRegistrations(
+                match { it.csf == queryCsf },
+                any(),
+                any()
+            )
+        } returns listOf(gimmeRawCSR())
+
+        assertTrue(distributedEntityConsumptionService.hasMatchingCSRsForQuery(queryWithNoFilter))
+    }
+
+    @Test
+    fun `hasMatchingCSRsForQuery should return false when no CSR matches the query`() = runTest {
+        coEvery {
+            contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any())
+        } returns emptyList()
+
+        assertFalse(distributedEntityConsumptionService.hasMatchingCSRsForQuery(queryWithNoFilter))
     }
 }

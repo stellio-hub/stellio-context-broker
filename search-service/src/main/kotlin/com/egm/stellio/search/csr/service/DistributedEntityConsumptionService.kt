@@ -106,17 +106,8 @@ class DistributedEntityConsumptionService(
         httpHeaders: HttpHeaders,
         queryParams: MultiValueMap<String, String>
     ): Triple<List<NGSILDWarning>, List<CompactedEntitiesWithCSR>, List<Int?>> {
-        val csrFilters =
-            CSRFilters(
-                ids = entitiesQuery.ids,
-                idPattern = entitiesQuery.idPattern,
-                typeSelection = entitiesQuery.typeSelection,
-                operations = Operation.QUERY_ENTITY.getMatchingOperations().toList(),
-                attrs = entitiesQuery.attrs
-            )
-
-        val matchingCSR = contextSourceRegistrationService.getContextSourceRegistrations(csrFilters)
-            .flatMap { it.toSingleEntityInfoCSRList(csrFilters) }
+        val csrFilters = entitiesQuery.toQueryCSRFilters()
+        val matchingCSR = getMatchingCSRs(csrFilters)
 
         return matchingCSR.parMap { csr ->
             val newParams = csr.information.first().entities?.first()?.let { entityInfo ->
@@ -139,6 +130,9 @@ class DistributedEntityConsumptionService(
                 )
             }
     }
+
+    suspend fun hasMatchingCSRsForQuery(entitiesQuery: EntitiesQueryFromGet): Boolean =
+        getMatchingCSRs(entitiesQuery.toQueryCSRFilters()).isNotEmpty()
 
     suspend fun queryEntitiesFromContextSource(
         httpHeaders: HttpHeaders,
@@ -188,4 +182,17 @@ class DistributedEntityConsumptionService(
 
         return ContextSourceHttpUtils.callGetOnCsr(uri, httpHeaders, queryParams, csr)
     }
+
+    private fun EntitiesQueryFromGet.toQueryCSRFilters(): CSRFilters =
+        CSRFilters(
+            ids = ids,
+            idPattern = idPattern,
+            typeSelection = typeSelection,
+            operations = Operation.QUERY_ENTITY.getMatchingOperations().toList(),
+            attrs = attrs
+        )
+
+    private suspend fun getMatchingCSRs(csrFilters: CSRFilters): List<SingleEntityInfoCSR> =
+        contextSourceRegistrationService.getContextSourceRegistrations(csrFilters)
+            .flatMap { it.toSingleEntityInfoCSRList(csrFilters) }
 }

@@ -845,6 +845,27 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     }
 
     @Test
+    fun `hasPermissionOnEntity should allow a subject having a global permission`() = runTest {
+        coEvery {
+            subjectReferentialService.getCurrentSubjectClaims()
+        } returns listOf(USER_UUID).right()
+
+        val (expandedEntity, ngsiLdEntity) =
+            loadAndPrepareSampleData("beehive_with_scope.jsonld").shouldSucceedAndResult()
+        entityService.createEntityPayload(ngsiLdEntity, expandedEntity, ngsiLdDateTime()).shouldSucceed()
+
+        val globalTarget = TargetAsset(types = listOf(TargetAsset.ALL_TYPES))
+        val permission = gimmeRawPermission(target = globalTarget, action = Action.READ, assignee = USER_UUID)
+        permissionService.create(permission).shouldSucceed()
+
+        permissionService.getById(permission.id).shouldSucceedWith { assertEquals(globalTarget, it.target) }
+        permissionService.checkHasPermissionOnEntity(entityId, Action.READ)
+            .shouldSucceedWith { assertTrue(it) }
+        permissionService.checkHasPermissionOnEntity(entityId, Action.UPDATE)
+            .shouldSucceedWith { assertFalse(it) }
+    }
+
+    @Test
     fun `hasPermissionOnEntity should allow a subject having both type and scope-based permission on an entity`() = runTest {
         coEvery {
             subjectReferentialService.getCurrentSubjectClaims()

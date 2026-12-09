@@ -123,7 +123,7 @@ class PermissionService(
             .bind("id", permission.id)
             .bind("target_id", permission.target.id)
             .bind("target_scopes", permission.target.scopes?.toTypedArray())
-            .bind("target_types", permission.target.types?.toTypedArray())
+            .bind("target_types", permission.target.storedTypes()?.toTypedArray())
             .bind("assignee", permission.assignee)
             .bind("action", permission.action.sorted().map { it.value }.toTypedArray())
             .bind("created_at", permission.createdAt)
@@ -183,7 +183,7 @@ class PermissionService(
             ?.let { " target_id = '$it'" }
             ?: "target_id is null"
         val targetTypesAreIncludedFilter =
-            permission.target.types?.let { "(target_types is null OR target_types @> ${it.toSqlArray()})" }
+            permission.target.storedTypes()?.let { "(target_types is null OR target_types @> ${it.toSqlArray()})" }
                 ?: "target_types is null"
         val targetScopesAreIncludedFilter =
             permission.target.scopes?.let { "(target_scopes is null OR target_scopes @> ${it.toSqlArray()})" }
@@ -465,7 +465,7 @@ class PermissionService(
                 AND action && :actions
                 """.trimIndent()
             )
-            .bind("types", target.types?.toTypedArray())
+            .bind("types", target.storedTypes()?.toTypedArray())
             .bind("scopes", target.scopes?.toTypedArray())
             .bind("actions", action.includedIn().map { it.value }.toTypedArray())
             .oneToResult { it["count"] as Long >= 1L }
@@ -591,7 +591,7 @@ class PermissionService(
                 id = toUri(row["id"]),
                 createdAt = toZonedDateTime(row["created_at"]),
                 modifiedAt = toZonedDateTime(row["modified_at"]),
-                target = TargetAsset(
+                target = TargetAsset.fromStorage(
                     id = (row["target_id"] as? String)?.toUri(),
                     types = toOptionalList(row["target_types"]),
                     scopes = toOptionalList(row["target_scopes"])

@@ -75,6 +75,8 @@ The following properties are used:
         - a type or a list of types
         - the permission gives right to entities having at least one of the specified types.
         - if null, the permission is considered to be for every type
+        - `"*"` targets every type; when used without `scopes`, it gives a global permission covering every entity
+          of the tenant (it cannot be combined with other types)
         - can only be specified if `id` is null
     - `scopes`:
         - a scope or a list of scopes

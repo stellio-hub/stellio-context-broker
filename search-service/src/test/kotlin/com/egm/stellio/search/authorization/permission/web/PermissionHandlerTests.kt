@@ -4,6 +4,7 @@ import arrow.core.left
 import arrow.core.right
 import com.egm.stellio.search.authorization.permission.model.Action
 import com.egm.stellio.search.authorization.permission.model.PermissionFilters.Companion.PermissionKind
+import com.egm.stellio.search.authorization.permission.model.TargetAsset
 import com.egm.stellio.search.authorization.permission.service.PermissionService
 import com.egm.stellio.search.authorization.permission.support.PermissionUtils.gimmeRawPermission
 import com.egm.stellio.search.authorization.subject.model.SubjectReferential
@@ -685,6 +686,34 @@ class PermissionHandlerTests {
         coVerify(exactly = 0) {
             permissionService.create(any())
             permissionService.upsert(any())
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        value = [
+            """{"target":{"types":"*"},"action":"create"}|201""",
+            """{"target":{"types":["*","BeeHive"]},"action":"create"}|400"""
+        ]
+    )
+    fun `create Permission should accept a global target only when the all types marker is alone`(
+        payload: String,
+        status: Int
+    ) = runTest {
+        coEvery { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) } returns Unit.right()
+        coEvery { permissionService.create(any()) } returns Unit.right()
+
+        webClient.post()
+            .uri(permissionUri)
+            .contentType(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.LINK, AQUAC_HEADER_LINK)
+            .bodyValue(payload)
+            .exchange()
+            .expectStatus().isEqualTo(status)
+
+        coVerify(exactly = if (status == 201) 1 else 0) {
+            permissionService.create(match { it.target.types == listOf(TargetAsset.ALL_TYPES) })
         }
     }
 

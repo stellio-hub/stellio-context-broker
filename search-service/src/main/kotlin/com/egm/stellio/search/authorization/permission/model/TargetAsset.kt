@@ -10,6 +10,7 @@ import com.egm.stellio.shared.model.Scope
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.atLeastOneRequiredMessage
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.cannotSpecifyWhenPresent
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.invalidUriMessage
+import com.egm.stellio.shared.util.ErrorMessages.Permission.ALL_TYPES_NOT_ALONE_MESSAGE
 import com.egm.stellio.shared.util.JsonLdUtils.compactTerm
 import com.egm.stellio.shared.util.JsonLdUtils.expandJsonLdTerm
 import com.fasterxml.jackson.annotation.JsonFormat
@@ -25,12 +26,12 @@ data class TargetAsset(
 ) {
     fun expand(contexts: List<String>): TargetAsset =
         this.copy(
-            types = types?.map { expandJsonLdTerm(it, contexts) },
+            types = types?.map { if (it == ALL_TYPES) it else expandJsonLdTerm(it, contexts) },
         )
 
     fun compact(contexts: List<String>): TargetAsset =
         this.copy(
-            types = types?.map { compactTerm(it, contexts) },
+            types = types?.map { if (it == ALL_TYPES) it else compactTerm(it, contexts) },
         )
 
     fun validate(): Either<APIException, Unit> =
@@ -40,8 +41,25 @@ data class TargetAsset(
             BadRequestDataException(cannotSpecifyWhenPresent("id", "types", "scopes")).left()
         } else if (id != null && !id.isAbsolute) {
             BadRequestDataException(invalidUriMessage(id.toString())).left()
+        } else if (types != null && types.size > 1 && types.contains(ALL_TYPES)) {
+            BadRequestDataException(ALL_TYPES_NOT_ALONE_MESSAGE).left()
         } else { Unit.right() }
 
     @JsonIgnore
     fun isTargetingEntity() = id != null
+
+    // in storage, a null types column already means "every type", so the "*" marker is not persisted
+    @JsonIgnore
+    fun storedTypes(): List<ExpandedTerm>? = types?.takeUnless { it == listOf(ALL_TYPES) }
+
+    companion object {
+        const val ALL_TYPES = "*"
+
+        fun fromStorage(id: URI?, types: List<ExpandedTerm>?, scopes: List<Scope>?): TargetAsset =
+            TargetAsset(
+                id = id,
+                types = types ?: listOf(ALL_TYPES).takeIf { id == null && scopes == null },
+                scopes = scopes
+            )
+    }
 }

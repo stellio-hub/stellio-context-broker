@@ -113,7 +113,7 @@ class TemporalServiceTests {
         val instanceId = "urn:ngsi-ld:Instance:01".toUri()
 
         coEvery { entityQueryService.checkEntityExistence(entityUri) } returns Unit.right()
-        coEvery { authorizationService.userCanUpdateEntity(entityUri) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(entityUri) } returns Unit.right()
         coEvery {
             attributeInstanceService.deleteInstance(entityUri, INCOMING_IRI, instanceId)
         } returns Unit.right()

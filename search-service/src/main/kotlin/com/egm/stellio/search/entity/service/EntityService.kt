@@ -873,7 +873,7 @@ class EntityService(
         datasetId: URI?,
         deleteAll: Boolean = false
     ): Either<APIException, Unit> = either {
-        authorizationService.userCanUpdateEntity(entityId).bind()
+        authorizationService.userCanDeleteEntity(entityId).bind()
         val modifiedAt = ngsiLdDateTime()
 
         if (attributeName == NGSILD_SCOPE_IRI) {

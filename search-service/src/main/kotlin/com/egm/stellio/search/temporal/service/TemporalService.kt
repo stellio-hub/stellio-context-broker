@@ -176,7 +176,7 @@ class TemporalService(
         instanceId: URI
     ): Either<APIException, Unit> = either {
         entityQueryService.checkEntityExistence(entityId).bind()
-        authorizationService.userCanUpdateEntity(entityId).bind()
+        authorizationService.userCanDeleteEntity(entityId).bind()
 
         attributeInstanceService.deleteInstance(entityId, attributeName, instanceId).bind()
     }

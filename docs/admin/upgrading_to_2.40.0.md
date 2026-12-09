@@ -3,9 +3,10 @@
 ## Single notification when all the instances of an attribute are deleted
 
 When all the instances of a multi-instance attribute are deleted in one request (Delete Attribute with
-`deleteAll=true`), Stellio now sends a single notification per matching subscription. In this notification, the
-attribute is an Array with one instance per deleted instance, each with its `value` (or `object`, `languageMap`, ...)
-set to `urn:ngsi-ld:null` and its `datasetId` (none for the default instance), as specified in
+`deleteAll=true`, Purge Entities, or deletion of the entity with Delete Entity or Batch Delete Entities), Stellio now
+sends a single notification per matching subscription. In this notification, the attribute is an Array with one
+instance per deleted instance, each with its `value` (or `object`, `languageMap`, ...) set to `urn:ngsi-ld:null` and its
+`datasetId` (none for the default instance), as specified in
 [ETSI TS 104 175 V1.1.1, clause 10.5.7](https://www.etsi.org/deliver/etsi_ts/104100_104199/104175/01.01.01_60/ts_104175v010101p.pdf).
 With `showChanges`, each instance carries its previous value.
 

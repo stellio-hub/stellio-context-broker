@@ -156,28 +156,13 @@ class EntityEventService(
         deleteAttributesOperationsResults: List<SucceededAttributeOperationResult>
     ) {
         val tenantName = getTenantFromContext()
-        val attributeName = deleteAttributesOperationsResults.first().attributeName
-        logger.debug(
-            "Sending delete event for all instances of attribute {} of entity {} in tenant {}",
-            attributeName,
-            updatedEntity.id,
-            tenantName
-        )
         publishAfterCommit(
-            AttributeDeleteEvent(
+            buildAttributeDeleteAllEvent(
                 sub,
                 tenantName,
-                updatedEntity.id,
-                updatedEntity.types,
-                attributeName,
-                null,
-                serializeObject(originalEntity.members[attributeName] ?: emptyList<Any>()),
-                injectDeletedAttribute(
-                    serializeObject(updatedEntity.members),
-                    attributeName,
-                    deleteAttributesOperationsResults.map { it.newExpandedValue }
-                ),
-                deleteAll = true
+                originalEntity,
+                updatedEntity,
+                deleteAttributesOperationsResults
             )
         )
     }
@@ -189,8 +174,11 @@ class EntityEventService(
         deleteAttributesOperationsResults: List<SucceededAttributeOperationResult>
     ) {
         val tenantName = getTenantFromContext()
-        val events = deleteAttributesOperationsResults.map { attributeOperationResult ->
-            buildAttributeDeleteEvent(sub, tenantName, originalEntity, deletedEntity, attributeOperationResult)
+        val events = deleteAttributesOperationsResults.groupBy { it.attributeName }.values.map { results ->
+            if (results.size > 1)
+                buildAttributeDeleteAllEvent(sub, tenantName, originalEntity, deletedEntity, results)
+            else
+                buildAttributeDeleteEvent(sub, tenantName, originalEntity, deletedEntity, results.first())
         }
         publishAfterCommit(events)
     }
@@ -347,6 +335,37 @@ class EntityEventService(
                 attributeName,
                 listOf(attributeOperationResult.newExpandedValue)
             )
+        )
+    }
+
+    private fun buildAttributeDeleteAllEvent(
+        sub: String?,
+        tenantName: String,
+        originalEntity: ExpandedEntity,
+        updatedEntity: ExpandedEntity,
+        deleteAttributesOperationsResults: List<SucceededAttributeOperationResult>
+    ): AttributeDeleteEvent {
+        val attributeName = deleteAttributesOperationsResults.first().attributeName
+        logger.debug(
+            "Sending delete event for all instances of attribute {} of entity {} in tenant {}",
+            attributeName,
+            updatedEntity.id,
+            tenantName
+        )
+        return AttributeDeleteEvent(
+            sub,
+            tenantName,
+            updatedEntity.id,
+            updatedEntity.types,
+            attributeName,
+            null,
+            serializeObject(originalEntity.members[attributeName] ?: emptyList<Any>()),
+            injectDeletedAttribute(
+                serializeObject(updatedEntity.members),
+                attributeName,
+                deleteAttributesOperationsResults.map { it.newExpandedValue }
+            ),
+            deleteAll = true
         )
     }
 

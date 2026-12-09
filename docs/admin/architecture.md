@@ -37,9 +37,9 @@ Currently, the following events are flowing inside the platform:
 
 One core principle of the event model is that an event is atomic, i.e., it contains only one operation. So, for instance, if 2 attributes are added to an entity, 2 events will be propagated.
 
-The only exception is the deletion of all the instances of an attribute (Delete Attribute with `deleteAll=true`): it is
-propagated as a single `ATTRIBUTE_DELETE` event holding all the deleted instances, so that it gives a single
-notification.
+The only exception is the deletion of all the instances of an attribute (Delete Attribute with `deleteAll=true`, or
+deletion of an entity having a multi-instance attribute): it is propagated as a single `ATTRIBUTE_DELETE` event holding
+all the deleted instances, so that it gives a single notification.
 
 ### Delivery of entity events
 
@@ -176,7 +176,7 @@ The following table summarizes the events triggered by each Core API operation:
 | Append Attributes              | `attributeCreated` (did non exist previously)<br>`attributeUpdated` (existed previously)|
 | Partial Attribute Update       | `attributeUpdated`<br>`attributeDeleted` (via NGSI-LD Null)                 |
 | Delete Attribute               | `attributeDeleted` (a single one with `deleteAll=true`)                     |
-| Delete Entity                  | `entityDeleted`<br>one `attributeDeleted` event per attribute in the entity |
+| Delete Entity                  | `entityDeleted`<br>one `attributeDeleted` event per attribute in the entity (`deleteAll=true` if it has several instances) |
 | Merge Entity                   | `attributeCreated` (did non exist previously)<br>`attributeUpdated` (existed previously)<br>`attributeDeleted` (via NGSI-LD Null) |
 | Replace Entity                 | `attributeDeleted` (does not exist in new entity)<br>`attributeCreated` (did non exist previously)<br>`attributeUpdated` (exists in previous and new entity) |
 | Replace Attribute              | `attributeUpdated`                                                          |

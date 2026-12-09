@@ -59,7 +59,7 @@ class EntityEventListenerService(
                 is EntityDeleteEvent -> handleEntityEvent(
                     tenantName,
                     null,
-                    entityEvent.getEntity()?.deserializeExpandedPayload(),
+                    entityEvent.getEntity().deserializeExpandedPayload(),
                     entityEvent.updatedEntity,
                     NotificationTrigger.ENTITY_DELETED
                 )

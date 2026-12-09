@@ -205,7 +205,7 @@ class PermissionHandler(
         val permission = permissionService.getById(permissionId).bind()
 
         if (permission.assignee !in claims &&
-            permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE).isLeft()
+            permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE_PERMISSION).isLeft()
         ) {
             AccessDeniedException(unauthorizedRetrieveMessage(permissionId)).left().bind<String>()
         }
@@ -238,7 +238,7 @@ class PermissionHandler(
         @RequestParam queryParams: MultiValueMap<String, String>
     ): ResponseEntity<*> = either {
         val currentPermission = permissionService.getById(permissionId).bind()
-        permissionService.hasPermissionOnTarget(currentPermission.target, Action.MANAGE).bind()
+        permissionService.hasPermissionOnTarget(currentPermission.target, Action.MANAGE_PERMISSION).bind()
 
         if (Action.OWN in currentPermission.action) {
             BadRequestDataException(OWN_PERMISSION_CREATE_UPDATE_PROHIBITED_MESSAGE).left().bind<APIException>()
@@ -281,14 +281,14 @@ class PermissionHandler(
 
     private suspend fun checkCanCreateOrUpdate(permission: Permission): Either<APIException, Unit> = either {
         permission.validate().bind()
-        permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE).bind()
+        permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE_PERMISSION).bind()
 
         if (Action.OWN in permission.action) {
             raise(BadRequestDataException(OWN_PERMISSION_CREATE_UPDATE_PROHIBITED_MESSAGE))
         }
 
         if (permission.assignee == AUTHENTICATED_SUBJECT &&
-            permission.action.any { it == Action.MANAGE || it == Action.ADMIN }
+            permission.action.any { it == Action.MANAGE_PERMISSION || it == Action.ADMIN }
         ) {
             raise(BadRequestDataException(AUTHENTICATED_MANAGED_PROHIBITED_MESSAGE))
         }
@@ -305,7 +305,7 @@ class PermissionHandler(
     private suspend fun checkCanDelete(permission: Permission): Either<APIException, Unit> =
         permissionService.hasPermissionOnTarget(
             permission.target,
-            Action.MANAGE
+            Action.MANAGE_PERMISSION
         )
 
     private suspend fun serializePermission(

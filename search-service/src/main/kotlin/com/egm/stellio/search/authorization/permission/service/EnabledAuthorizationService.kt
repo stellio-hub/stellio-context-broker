@@ -79,7 +79,7 @@ class EnabledAuthorizationService(
         ).toAccessDecision(userNotAuthorizedToDeleteEntityMessage(entityId))
 
     override suspend fun userCanManageEntity(entityId: URI): Either<APIException, Unit> =
-        userCanDoActionOnEntity(entityId, Action.MANAGE)
+        userCanDoActionOnEntity(entityId, Action.MANAGE_PERMISSION)
             .toAccessDecision(unauthorizedTargetMessage(entityId.toString()))
 
     private suspend fun userCanDoActionOnEntity(

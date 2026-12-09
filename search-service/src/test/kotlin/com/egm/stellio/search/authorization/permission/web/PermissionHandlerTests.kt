@@ -143,7 +143,8 @@ class PermissionHandlerTests {
         coEvery { permissionService.getById(id) } returns permission.right()
         coEvery { subjectReferentialService.getCurrentSubjectClaims() } returns listOf(userUuid).right()
         coEvery { subjectReferentialService.retrieve(any()) } returns baseSubject.right()
-        coEvery { permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE) } returns Unit.right()
+        coEvery { permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE_PERMISSION) } returns
+            Unit.right()
         coEvery { entityQueryService.queryEntity(any(), excludeDeleted = false) } returns
             ResourceNotFoundException("").left()
 
@@ -602,7 +603,7 @@ class PermissionHandlerTests {
         val permission = gimmeRawPermission(id = id).copy(title = title, description = "Read the building data.")
 
         coEvery { permissionService.getById(id) } returns permission.right()
-        coEvery { permissionService.hasPermissionOnTarget(any(), Action.MANAGE) } returns Unit.right()
+        coEvery { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) } returns Unit.right()
         coEvery { entityQueryService.checkEntityExistence(any(), excludeDeleted = false) } returns Unit.right()
         coEvery { permissionService.upsert(any()) } returns Unit.right()
 
@@ -627,7 +628,7 @@ class PermissionHandlerTests {
         val payload = ClassPathResource("/ngsild/permission/permission_minimal.json").inputStream
             .bufferedReader().use { it.readText().replace("\"read\"", "\"$action\"") }
 
-        coEvery { permissionService.hasPermissionOnTarget(any(), Action.MANAGE) } returns Unit.right()
+        coEvery { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) } returns Unit.right()
         coEvery { entityQueryService.checkEntityExistence(any(), excludeDeleted = false) } returns
             ResourceNotFoundException("").left()
         coEvery { permissionService.create(any()) } returns Unit.right()
@@ -663,7 +664,7 @@ class PermissionHandlerTests {
     )
     fun `create and update Permission should reject unknown fields`(payload: String) = runTest {
         coEvery { permissionService.getById(id) } returns gimmeRawPermission(id = id).right()
-        coEvery { permissionService.hasPermissionOnTarget(any(), Action.MANAGE) } returns Unit.right()
+        coEvery { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) } returns Unit.right()
         coEvery { permissionService.create(any()) } returns Unit.right()
         coEvery { permissionService.upsert(any()) } returns Unit.right()
 
@@ -768,7 +769,7 @@ class PermissionHandlerTests {
                     """
             )
 
-        coVerify(exactly = 2) { permissionService.hasPermissionOnTarget(any(), Action.MANAGE) }
+        coVerify(exactly = 2) { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) }
         coVerify {
             permissionService.upsert(
                 match {
@@ -804,7 +805,7 @@ class PermissionHandlerTests {
             .exchange()
             .expectStatus().isNoContent
 
-        coVerify(exactly = 2) { permissionService.hasPermissionOnTarget(any(), Action.MANAGE) }
+        coVerify(exactly = 2) { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) }
         coVerify {
             permissionService.upsert(
                 match {
@@ -844,7 +845,7 @@ class PermissionHandlerTests {
                 """.trimIndent()
             )
 
-        coVerify { permissionService.hasPermissionOnTarget(any(), Action.MANAGE) }
+        coVerify { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) }
     }
 
     @Test

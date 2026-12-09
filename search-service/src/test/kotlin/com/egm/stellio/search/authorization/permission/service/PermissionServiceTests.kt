@@ -233,7 +233,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
         permissionService.checkHasPermissionOnEntity(entityId, Action.DELETE).shouldSucceedWith { assertTrue(it) }
         permissionService.checkHasPermissionOnEntity(entityId, Action.UPDATE).shouldSucceedWith { assertTrue(it) }
         permissionService.checkHasPermissionOnEntity(entityId, Action.READ).shouldSucceedWith { assertFalse(it) }
-        permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE)
+        permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE_PERMISSION)
             .shouldFailWith { it is AccessDeniedException }
 
         permissionService.getPermissions(PermissionFilters(action = Action.DELETE, kind = PermissionKind.ASSIGNED))
@@ -241,13 +241,13 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     }
 
     @Test
-    fun `hasPermissionOnTarget should allow manage grants within the matching type and scope`() = runTest {
+    fun `hasPermissionOnTarget should allow manage-permission grants within the matching type and scope`() = runTest {
         val target = TargetAsset(types = listOf(BEEHIVE_IRI), scopes = listOf(beehiveScope))
-        val permission = gimmeRawPermission(target = target, action = Action.MANAGE, assignee = USER_UUID)
+        val permission = gimmeRawPermission(target = target, action = Action.MANAGE_PERMISSION, assignee = USER_UUID)
         permissionService.create(permission).shouldSucceed()
 
-        permissionService.hasPermissionOnTarget(target, Action.MANAGE).shouldSucceed()
-        permissionService.hasPermissionOnTarget(target.copy(scopes = null), Action.MANAGE)
+        permissionService.hasPermissionOnTarget(target, Action.MANAGE_PERMISSION).shouldSucceed()
+        permissionService.hasPermissionOnTarget(target.copy(scopes = null), Action.MANAGE_PERMISSION)
             .shouldFailWith { it is AccessDeniedException }
     }
 
@@ -285,7 +285,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     fun `createEntity should honor a grant for the requested ID`() = runTest {
         val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_with_scope.jsonld").shouldSucceedAndResult()
         val permission = gimmeRawPermission(target = TargetAsset(id = entity.id), assignee = USER_UUID)
-            .copy(action = setOf(Action.CREATE, Action.MANAGE))
+            .copy(action = setOf(Action.CREATE, Action.MANAGE_PERMISSION))
         permissionService.create(permission).shouldSucceed()
         permissionService.getPermissions()
             .shouldSucceedWith { assertEquals(listOf(permission.id), it.map(Permission::id)) }

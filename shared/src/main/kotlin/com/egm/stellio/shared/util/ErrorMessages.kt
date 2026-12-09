@@ -344,7 +344,7 @@ object ErrorMessages {
 
         fun invalidActionMessage(action: String) =
             "Invalid action: '$action', must be one of 'own', 'admin', 'write', 'read', " +
-                "'create', 'update', 'delete', or 'manage'"
+                "'create', 'update', 'delete', or 'manage-permission'"
     }
 
     object QueryParameter {

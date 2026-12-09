@@ -36,4 +36,4 @@ Now the new payload is also checked to make sure that a user don't create/modify
 [//]: # (todo implement other PR)
 
  #### Specific access policy
-When creating an entity with a [specific access policy](../user/authentication_and_authorization.md#specific-access-policy) you need to have the `manage` rights on this entity.
+When creating an entity with a [specific access policy](../user/authentication_and_authorization.md#specific-access-policy) you need to have the `manage-permission` right on this entity.

@@ -92,7 +92,7 @@ The following properties are used:
     - `read` for retrieving and querying entities and their temporal representations
     - `create` for creating entities, including their initial attributes
     - `update` for modifying entities, including adding, changing, or removing their attributes or temporal instances
-    - `delete` for deleting entities or their entire temporal representation
+    - `delete` for deleting entities, or for deleting temporal instances of attributes.
     - `manage-permission` for creating, editing, and deleting permissions on the target
     - `write` grants `read`, `update` and `create`.
     - `admin` grants `write`, `delete`, and `manage-permission`

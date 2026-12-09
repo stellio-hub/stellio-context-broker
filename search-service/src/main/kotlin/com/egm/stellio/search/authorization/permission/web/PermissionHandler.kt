@@ -297,9 +297,7 @@ class PermissionHandler(
             BadRequestDataException(PUBLIC_NON_READ_PROHIBITED_MESSAGE).left().bind<APIException>()
         }
 
-        if (!permission.grants(Action.CREATE)) {
-            permission.target.id?.let { entityQueryService.checkEntityExistence(it, excludeDeleted = false).bind() }
-        }
+        permission.target.id?.let { entityQueryService.checkEntityExistence(it, excludeDeleted = false).bind() }
     }
 
     private suspend fun checkCanDelete(permission: Permission): Either<APIException, Unit> =

@@ -68,9 +68,6 @@ data class Permission(
         checkActionsAreNotEmpty().bind()
     }
 
-    fun grants(action: Action): Boolean =
-        action.includedIn().any(this.action::contains)
-
     private fun checkTypeIsPermission(): Either<APIException, Unit> =
         if (type != AUTH_PERMISSION_TERM)
             BadRequestDataException(invalidTypeMessage(AUTH_PERMISSION_TERM)).left()

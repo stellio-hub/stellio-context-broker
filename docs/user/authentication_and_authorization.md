@@ -68,7 +68,7 @@ The following properties are used:
 - `description`: optional field with no specific mechanism
 - `target`:
     - `id`:
-        - id of an existing entity or a future entity if the permission grants `create`
+        - id of an existing entity
         - the permission gives right to the entity with the specified id  
         - can only be specified if `types` and `scopes` are null
     - `types`:

@@ -35,7 +35,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
@@ -620,10 +619,9 @@ class PermissionHandlerTests {
     }
 
     @ParameterizedTest
-    @CsvSource("create,201", "write,201", "admin,201", "read,404")
-    fun `create Permission should require creation rights in a grant for a future target`(
-        action: String,
-        status: Int
+    @ValueSource(strings = ["create", "write", "admin", "read"])
+    fun `create Permission should return 404 when the targeted entity does not exist`(
+        action: String
     ) = runTest {
         val payload = ClassPathResource("/ngsild/permission/permission_minimal.json").inputStream
             .bufferedReader().use { it.readText().replace("\"read\"", "\"$action\"") }
@@ -638,7 +636,9 @@ class PermissionHandlerTests {
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(payload)
             .exchange()
-            .expectStatus().isEqualTo(status)
+            .expectStatus().isNotFound
+
+        coVerify(exactly = 0) { permissionService.create(any()) }
     }
 
     @ParameterizedTest

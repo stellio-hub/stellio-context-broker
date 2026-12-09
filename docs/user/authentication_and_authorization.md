@@ -93,9 +93,9 @@ The following properties are used:
     - `create` for creating entities, including their initial attributes
     - `update` for modifying entities, including adding, changing, or removing their attributes or temporal instances
     - `delete` for deleting entities or their entire temporal representation
-    - `manage` for creating, editing, and deleting permissions on the target
+    - `manage-permission` for creating, editing, and deleting permissions on the target
     - `write` grants `read`, `update` and `create`.
-    - `admin` grants `write`, `delete`, and `manage`
+    - `admin` grants `write`, `delete`, and `manage-permission`
     - `own` grants the same access as `admin` .
 
 Restoring a deleted entity requires `update` access to the stored entity and `create` access to the proposed replacement.
@@ -114,12 +114,12 @@ This permission gives the same right as an admin permission, except you cannot a
 
 #### Permission provision
 
-To create, update, or delete a permission, the subject must have the `manage` action on its target.
+To create, update, or delete a permission, the subject must have the `manage-permission` action on its target.
 
 ##### Special business rules
 
 - Modifying or creating a permission with the "own" action is forbidden
-- Combining the "manage" action with the special "any authenticated" assignee (`urn:ngsi-ld:Subject:authenticated`) is forbidden
+- Combining the "manage-permission" action with the special "any authenticated" assignee (`urn:ngsi-ld:Subject:authenticated`) is forbidden
 - Combining a non "read" action with the special "public" assignee (`urn:ngsi-ld:Subject:public`) is forbidden
 - Creating a permission with the same assignee, actions, and target as an existing permission is considered redundant
 and results in a 303 (See Other) response

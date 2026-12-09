@@ -491,8 +491,8 @@ class PermissionService(
             if (claims.containStellioAdmin())
                 "" to "true"
             else {
-                val withClause = buildCandidatePermissionsWithStatement(Action.MANAGE, claims)
-                val entityFilter = buildAsRightOnEntityFilter(Action.MANAGE, claims, "permission.target_id")
+                val withClause = buildCandidatePermissionsWithStatement(Action.MANAGE_PERMISSION, claims)
+                val entityFilter = buildAsRightOnEntityFilter(Action.MANAGE_PERMISSION, claims, "permission.target_id")
                 val filterClause = """
                 (
                     -- if the permission target an entity, you need to admin this entity

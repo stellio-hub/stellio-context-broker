@@ -335,6 +335,7 @@ object ErrorMessages {
 
         const val GLOBAL_POLICY_RESTRICTION_MESSAGE = "Only read and write are accepted as global policy"
         const val PERMISSION_ACTIONS_REQUIRED_MESSAGE = "Permission must contain at least one action"
+        const val ALL_TYPES_NOT_ALONE_MESSAGE = "The '*' type cannot be combined with other types"
         const val OWN_PERMISSION_CREATE_UPDATE_PROHIBITED_MESSAGE =
             "Permission with an 'own' action cannot be updated or created"
         const val OWN_PERMISSION_DELETE_PROHIBITED_MESSAGE = "Permission with an 'own' action cannot be deleted"

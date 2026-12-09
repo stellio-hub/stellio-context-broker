@@ -8,11 +8,15 @@ to make the `create` action work properly.
 
 #### Removal of the stellio-creator roles default behavior
 We removed the support of the `stellio-creator` role by default since it is no longer necessary. (`stellio-admin` did not change)
-You can give the `stellio-creator` role his right back by creating the following permission :
+You can give the `stellio-creator` role its right back by creating the following global permission:
 ```json
-{}
+{
+  "type": "Permission",
+  "target": { "types": "*" },
+  "assignee": "stellio-creator",
+  "action": "create"
+}
 ```
-[//]: # (todo add payload and allow permission on everything ex: type="*" (other PR)
 
 #### Allowing access to entity creation
 

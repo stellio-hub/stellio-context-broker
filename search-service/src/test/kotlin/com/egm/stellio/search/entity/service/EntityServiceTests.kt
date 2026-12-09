@@ -664,7 +664,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `permanentlyDeleteAttribute should update the modifiedAt member when a single instance is deleted`() = runTest {
-        coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any(), any())
         } returns Unit.right()
@@ -684,7 +684,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `permanentlyDeleteAttribute should update the modifiedAt member when all instances are deleted`() = runTest {
-        coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any(), any())
         } returns Unit.right()
@@ -840,7 +840,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `permanentlyDeleteAttribute should permanently delete an attribute`() = runTest {
-        coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any(), any())
         } returns Unit.right()
@@ -876,7 +876,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `permanentlyDeleteAttribute should return a ResourceNotFound error for an unknown attribute`() = runTest {
-        coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any(), any())
         } returns ResourceNotFoundException("Entity does not exist").left()
@@ -912,7 +912,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     @Test
     fun `permanentlyDeleteAttribute should return a ResourceNotFound error when the entity no longer exists`() =
         runTest {
-            coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+            coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
             coEvery {
                 entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any(), any())
             } returns Unit.right()

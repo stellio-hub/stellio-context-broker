@@ -26,6 +26,12 @@ SET action = ARRAY['read', 'update']::text[]
 WHERE action = ARRAY['write']::text[];
 ```
 
+#### Permanently deleting temporal data requires the `delete` action
+
+Deleting a temporal attribute (`DELETE /temporal/entities/{entityId}/attrs/{attrId}`) or a temporal attribute instance
+now requires the `delete` action instead of `update`, since the information is permanently lost.
+A `write` permission no longer allows it.
+
 #### Error on invalid permission attribute names
 Permission no longer silently ignored invalid attribute names (in particular sending `type` instead of `types` previously passed without applying the permission on the targeted types).
 

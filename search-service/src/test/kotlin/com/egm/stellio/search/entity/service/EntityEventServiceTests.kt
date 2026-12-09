@@ -587,6 +587,55 @@ class EntityEventServiceTests {
         }
 
     @Test
+    fun `publishAttributeDeletesOnEntityDeleteEvent should publish one ATTRIBUTE_DELETE event per attribute`() =
+        runTest {
+            val deletedEntity = ExpandedEntity(
+                updatedEntity.members.minus(fishNameProperty).minus(fishNumberProperty)
+            )
+
+            entityEventService.publishAttributeDeletesOnEntityDeleteEvent(
+                null,
+                originalEntity,
+                deletedEntity,
+                listOf(
+                    SucceededAttributeOperationResult(
+                        fishNameProperty,
+                        fishName1DatasetUri,
+                        OperationStatus.DELETED,
+                        emptyMap()
+                    ),
+                    SucceededAttributeOperationResult(fishNumberProperty, null, OperationStatus.DELETED, emptyMap()),
+                    SucceededAttributeOperationResult(
+                        fishNameProperty,
+                        fishName2DatasetUri,
+                        OperationStatus.DELETED,
+                        emptyMap()
+                    )
+                )
+            )
+
+            verify(timeout = SEND_TIMEOUT_MS) {
+                kafkaTemplate.send(
+                    any(),
+                    any(),
+                    matchEvent<AttributeDeleteEvent> {
+                        it.deleteAll &&
+                            it.attributeName == fishNameProperty &&
+                            it.previousPayload.deserializeAsList().size == 2
+                    }
+                )
+            }
+            verify(timeout = SEND_TIMEOUT_MS) {
+                kafkaTemplate.send(
+                    any(),
+                    any(),
+                    matchEvent<AttributeDeleteEvent> { !it.deleteAll && it.attributeName == fishNumberProperty }
+                )
+            }
+            verify(exactly = 2) { kafkaTemplate.send(any(), any(), any<String>()) }
+        }
+
+    @Test
     fun `publishEntityCreateEvent should flag the request when Kafka is unavailable`() = runTest {
         every { kafkaHealthService.isAvailable() } returns false
 

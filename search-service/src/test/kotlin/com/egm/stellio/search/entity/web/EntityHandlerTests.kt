@@ -572,7 +572,7 @@ class EntityHandlerTests {
                     "value": "some value 2"
                 },
                 "@context" : [
-                     "http://localhost:8093/jsonld-contexts/apic-compound.jsonld"
+                     "http://stellio.test/jsonld-contexts/apic-compound.jsonld"
                 ]
             }
         """.trimIndent()
@@ -667,7 +667,7 @@ class EntityHandlerTests {
                     "connectsTo": {
                         "object": "urn:ngsi-ld:Beekeeper:Pascal"
                     },
-                    "@context": "http://localhost:8093/jsonld-contexts/apic-compound.jsonld"
+                    "@context": "http://stellio.test/jsonld-contexts/apic-compound.jsonld"
                 }
                 """.trimIndent()
             )

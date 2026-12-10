@@ -12,6 +12,6 @@
       }
    },
    "@context": [
-      "http://localhost:8093/jsonld-contexts/aquac-compound.jsonld"
+      "http://stellio.test/jsonld-contexts/aquac-compound.jsonld"
    ]
 }

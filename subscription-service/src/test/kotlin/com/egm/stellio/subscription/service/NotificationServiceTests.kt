@@ -17,6 +17,7 @@ import com.egm.stellio.shared.model.NGSILD_PROPERTY_TERM
 import com.egm.stellio.shared.model.NGSILD_TYPE_TERM
 import com.egm.stellio.shared.model.NGSILD_VALUE_TERM
 import com.egm.stellio.shared.model.getDatasetId
+import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.FEATURES_PROPERTY_TERM
@@ -53,6 +54,7 @@ import com.egm.stellio.subscription.model.NotificationTrigger.ATTRIBUTE_UPDATED
 import com.egm.stellio.subscription.model.NotificationTrigger.ENTITY_DELETED
 import com.egm.stellio.subscription.model.Subscription
 import com.egm.stellio.subscription.service.mqtt.MqttNotificationService
+import com.egm.stellio.subscription.support.NOTIFICATION_ENDPOINT_URI
 import com.egm.stellio.subscription.support.gimmeRawSubscription
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
 import com.github.tomakehurst.wiremock.client.WireMock.ok
@@ -62,7 +64,6 @@ import com.github.tomakehurst.wiremock.client.WireMock.stubFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlMatching
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -75,6 +76,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.beans.factory.annotation.Autowired
@@ -83,7 +85,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.test.context.ActiveProfiles
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, classes = [NotificationService::class])
-@WireMockTest(httpPort = 8089)
 @ActiveProfiles("test")
 class NotificationServiceTests {
 
@@ -200,7 +201,7 @@ class NotificationServiceTests {
                 notification = NotificationParams(
                     attributes = emptyList(),
                     endpoint = Endpoint(
-                        uri = "http://localhost:8089/notification".toUri(),
+                        uri = NOTIFICATION_ENDPOINT_URI,
                         accept = Endpoint.AcceptType.JSONLD
                     ),
                     join = NotificationParams.JoinType.FLAT,
@@ -418,7 +419,7 @@ class NotificationServiceTests {
             notification = NotificationParams(
                 attributes = emptyList(),
                 endpoint = Endpoint(
-                    uri = "http://localhost:8089/notification".toUri(),
+                    uri = NOTIFICATION_ENDPOINT_URI,
                     accept = Endpoint.AcceptType.JSONLD
                 )
             ),
@@ -460,7 +461,7 @@ class NotificationServiceTests {
             notification = NotificationParams(
                 attributes = emptyList(),
                 endpoint = Endpoint(
-                    uri = "http://localhost:8089/notification".toUri(),
+                    uri = NOTIFICATION_ENDPOINT_URI,
                     accept = Endpoint.AcceptType.JSONLD
                 )
             ),
@@ -576,7 +577,7 @@ class NotificationServiceTests {
                             60.07966
                         ]
                     },
-                    "@context": "http://localhost:8093/jsonld-contexts/apic-compound.jsonld"
+                    "@context": "http://stellio.test/jsonld-contexts/apic-compound.jsonld"
                 }
             """.trimIndent()
 
@@ -683,7 +684,7 @@ class NotificationServiceTests {
                     attributes = emptyList(),
                     endpoint = Endpoint(
                         accept = Endpoint.AcceptType.JSONLD,
-                        uri = "http://localhost:8089/notification".toUri(),
+                        uri = NOTIFICATION_ENDPOINT_URI,
                         timeout = 1000
                     )
                 )
@@ -717,7 +718,7 @@ class NotificationServiceTests {
             notification = NotificationParams(
                 attributes = emptyList(),
                 endpoint = Endpoint(
-                    uri = "http://localhost:8089/notification".toUri(),
+                    uri = NOTIFICATION_ENDPOINT_URI,
                     accept = Endpoint.AcceptType.JSON
                 )
             )
@@ -747,7 +748,7 @@ class NotificationServiceTests {
             notification = NotificationParams(
                 attributes = emptyList(),
                 endpoint = Endpoint(
-                    uri = "http://localhost:8089/notification".toUri(),
+                    uri = NOTIFICATION_ENDPOINT_URI,
                     accept = Endpoint.AcceptType.JSON
                 )
             ),
@@ -778,7 +779,7 @@ class NotificationServiceTests {
             notification = NotificationParams(
                 attributes = emptyList(),
                 endpoint = Endpoint(
-                    uri = "http://localhost:8089/notification".toUri(),
+                    uri = NOTIFICATION_ENDPOINT_URI,
                     accept = Endpoint.AcceptType.JSONLD
                 )
             )
@@ -872,7 +873,7 @@ class NotificationServiceTests {
             notification = NotificationParams(
                 attributes = emptyList(),
                 endpoint = Endpoint(
-                    uri = "http://localhost:8089/notification".toUri(),
+                    uri = NOTIFICATION_ENDPOINT_URI,
                     accept = Endpoint.AcceptType.JSONLD
                 ),
                 sysAttrs = true
@@ -916,7 +917,7 @@ class NotificationServiceTests {
             notification = NotificationParams(
                 attributes = emptyList(),
                 endpoint = Endpoint(
-                    uri = "http://localhost:8089/notification".toUri(),
+                    uri = NOTIFICATION_ENDPOINT_URI,
                     accept = Endpoint.AcceptType.JSONLD
                 )
             ),
@@ -1085,7 +1086,7 @@ class NotificationServiceTests {
             notification = NotificationParams(
                 attributes = emptyList(),
                 endpoint = Endpoint(
-                    uri = "http://localhost:8089/notification".toUri(),
+                    uri = NOTIFICATION_ENDPOINT_URI,
                     accept = Endpoint.AcceptType.GEOJSON,
                     receiverInfo = receiverInfo
                 ),
@@ -1214,11 +1215,17 @@ class NotificationServiceTests {
                 notification = NotificationParams(
                     attributes = emptyList(),
                     endpoint = Endpoint(
-                        uri = "http://localhost:8089/notification".toUri(),
+                        uri = NOTIFICATION_ENDPOINT_URI,
                         accept = Endpoint.AcceptType.JSONLD
                     ),
                     join = NotificationParams.JoinType.FLAT,
                     joinLevel = 1
                 )
             )
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
+    }
 }

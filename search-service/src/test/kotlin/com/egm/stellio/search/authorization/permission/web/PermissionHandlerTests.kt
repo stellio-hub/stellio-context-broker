@@ -82,7 +82,7 @@ class PermissionHandlerTests {
                     "value": "some value 2"
                 },
                 "@context" : [
-                     "http://localhost:8093/jsonld-contexts/apic-compound.jsonld"
+                     "http://stellio.test/jsonld-contexts/apic-compound.jsonld"
                 ]
             }
     """.trimIndent()

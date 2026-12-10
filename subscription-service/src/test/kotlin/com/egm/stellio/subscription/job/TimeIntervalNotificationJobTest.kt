@@ -20,7 +20,6 @@ import com.egm.stellio.subscription.service.CoreAPIService
 import com.egm.stellio.subscription.service.NotificationService
 import com.egm.stellio.subscription.service.SubscriptionService
 import com.egm.stellio.subscription.support.gimmeRawSubscription
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -39,7 +38,6 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.TestPropertySource
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, classes = [TimeIntervalNotificationJob::class])
-@WireMockTest(httpPort = 8089)
 @Import(WebClientConfig::class)
 @ActiveProfiles("test")
 @TestPropertySource(properties = ["application.authentication.enabled=false"])

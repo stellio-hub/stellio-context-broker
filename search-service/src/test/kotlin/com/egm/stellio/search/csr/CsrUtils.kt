@@ -6,6 +6,7 @@ import com.egm.stellio.search.csr.model.Mode
 import com.egm.stellio.search.csr.model.Operation
 import com.egm.stellio.search.csr.model.RegistrationInfo
 import com.egm.stellio.shared.model.KeyValuePair
+import com.egm.stellio.shared.support.WIREMOCK_URL
 import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.ngsiLdDateTime
 import com.egm.stellio.shared.util.toUri
@@ -14,7 +15,7 @@ import java.net.URI
 object CsrUtils {
     fun gimmeRawCSR(
         id: URI = "urn:ngsi-ld:ContextSourceRegistration:test".toUri(),
-        endpoint: URI = "http://localhost:8089".toUri(),
+        endpoint: URI = WIREMOCK_URL.toUri(),
         information: List<RegistrationInfo> = listOf(
             RegistrationInfo(
                 listOf(EntityInfo(types = listOf(APIARY_IRI)))

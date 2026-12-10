@@ -283,7 +283,7 @@ class EntityAttributeServiceTests : WithTimescaleContainer, WithKafkaContainer()
                 ]
               },
               "@context": [
-                "http://localhost:8093/jsonld-contexts/apic-compound.jsonld"
+                "http://stellio.test/jsonld-contexts/apic-compound.jsonld"
               ]
             }
             """.trimIndent()

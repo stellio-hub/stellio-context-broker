@@ -33,6 +33,7 @@ import com.egm.stellio.shared.util.shouldSucceedAndResult
 import com.egm.stellio.shared.util.shouldSucceedWith
 import com.egm.stellio.shared.util.toUri
 import com.egm.stellio.subscription.model.Subscription.Companion.deserialize
+import com.egm.stellio.subscription.support.NOTIFICATION_ENDPOINT_URI
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -75,7 +76,7 @@ class SubscriptionTests {
             attributes = listOf(INCOMING_IRI),
             format = NotificationParams.FormatType.KEY_VALUES,
             endpoint = Endpoint(
-                uri = "http://localhost:8089/notification".toUri(),
+                uri = NOTIFICATION_ENDPOINT_URI,
                 accept = Endpoint.AcceptType.JSONLD,
                 receiverInfo = endpointReceiverInfo
             )

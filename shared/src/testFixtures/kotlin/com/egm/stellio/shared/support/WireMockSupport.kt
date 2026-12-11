@@ -1,19 +1,34 @@
 package com.egm.stellio.shared.support
 
+import com.github.tomakehurst.wiremock.WireMockServer
+import com.github.tomakehurst.wiremock.client.WireMock
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
-import com.github.tomakehurst.wiremock.junit5.WireMockExtension
-import org.springframework.test.util.TestSocketUtils
+import org.junit.jupiter.api.extension.BeforeEachCallback
+import org.junit.jupiter.api.extension.ExtensionContext
 
-val WIREMOCK_PORT: Int = TestSocketUtils.findAvailableTcpPort()
+/**
+ * WireMock server mocking external HTTP endpoints, shared by the test classes of a JVM. It is started once on a port
+ * assigned by the OS and kept until the JVM stops: the port is known before Spring contexts are loaded (they are loaded
+ * before beforeAll with the per-class lifecycle) and nothing else can take it between two test classes.
+ */
+private val wireMockServer = WireMockServer(wireMockConfig().dynamicPort()).apply {
+    start()
+    Runtime.getRuntime().addShutdownHook(Thread { stop() })
+}
+
+val WIREMOCK_PORT: Int = wireMockServer.port()
 
 val WIREMOCK_URL = "http://localhost:$WIREMOCK_PORT"
 
 /**
- * WireMock extension listening on [WIREMOCK_PORT], to register as a static field of a test class
- * (`@JvmField @RegisterExtension` in its companion object). As with `@WireMockTest`, the static DSL targets it.
+ * To register as a static field of the test classes using the WireMock server. As with `@WireMockTest`, the server
+ * is reset and the static DSL targets it before each test.
  */
-fun wireMockExtension(): WireMockExtension =
-    WireMockExtension.newInstance()
-        .options(wireMockConfig().port(WIREMOCK_PORT))
-        .configureStaticDsl(true)
-        .build()
+class WireMockServerExtension : BeforeEachCallback {
+    override fun beforeEach(context: ExtensionContext) {
+        wireMockServer.resetAll()
+        WireMock.configureFor("localhost", WIREMOCK_PORT)
+    }
+}
+
+fun wireMockExtension(): WireMockServerExtension = WireMockServerExtension()

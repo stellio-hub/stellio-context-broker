@@ -2,7 +2,6 @@ package com.egm.stellio.shared.support
 
 import com.egm.stellio.shared.util.JSON_LD_CONTENT_TYPE
 import com.github.tomakehurst.wiremock.WireMockServer
-import com.github.tomakehurst.wiremock.client.WireMock
 import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.ok
@@ -45,7 +44,6 @@ class JsonLdContextServerExtension(
                 .globalTemplating(true)
         )
         wireMockServer.start()
-        WireMock.configureFor("localhost", wireMockServer.port())
         wireMockServer.stubFor(
             get(urlPathMatching("/jsonld-contexts/.*"))
                 .willReturn(

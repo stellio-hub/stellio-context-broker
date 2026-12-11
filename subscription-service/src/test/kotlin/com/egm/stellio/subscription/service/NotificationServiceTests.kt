@@ -1030,7 +1030,7 @@ class NotificationServiceTests {
             notification = NotificationParams(
                 attributes = emptyList(),
                 endpoint = Endpoint(
-                    uri = "mqtt://localhost:8089/notification".toUri(),
+                    uri = "mqtt://mqtt.test/notifications".toUri(),
                     accept = Endpoint.AcceptType.JSON
                 )
             )
@@ -1054,7 +1054,7 @@ class NotificationServiceTests {
             notification = NotificationParams(
                 attributes = emptyList(),
                 endpoint = Endpoint(
-                    uri = "mqtt://localhost:8089/notification".toUri(),
+                    uri = "mqtt://mqtt.test/notifications".toUri(),
                     accept = Endpoint.AcceptType.JSON,
                     receiverInfo = listOf(KeyValuePair(key = infoKey, value = infoValue)),
                 )

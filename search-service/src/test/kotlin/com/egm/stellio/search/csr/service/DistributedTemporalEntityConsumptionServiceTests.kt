@@ -15,6 +15,7 @@ import com.egm.stellio.search.temporal.util.composeTemporalEntitiesQueryFromGet
 import com.egm.stellio.shared.config.ApplicationProperties
 import com.egm.stellio.shared.queryparameter.QP
 import com.egm.stellio.shared.queryparameter.QueryParameter
+import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.APIC_HEADER_LINK
@@ -33,7 +34,6 @@ import com.github.tomakehurst.wiremock.client.WireMock.unauthorized
 import com.github.tomakehurst.wiremock.client.WireMock.urlMatching
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import com.ninjasquad.springmockk.MockkBean
 import com.ninjasquad.springmockk.MockkSpyBean
 import io.mockk.coEvery
@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpHeaders
@@ -56,7 +57,6 @@ import org.springframework.util.MultiValueMap
 import wiremock.com.google.common.net.HttpHeaders.CONTENT_TYPE
 
 @SpringBootTest
-@WireMockTest(httpPort = 8089)
 @ActiveProfiles("test")
 class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
@@ -447,5 +447,11 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
             getRequestedFor(urlPathEqualTo(path))
                 .withQueryParam(QueryParameter.ATTRS.key, containing("temperature"))
         )
+    }
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
     }
 }

@@ -633,7 +633,7 @@ class JsonLdUtilsTests {
 
     @Test
     fun `deleteAndReload should return a ResourceNotFound exception when a context is not in the cache`() = runTest {
-        val contextUrl = "http://localhost:8094/jsonld-contexts/never-encountered-context.jsonld"
+        val contextUrl = "http://other.stellio.test/jsonld-contexts/never-encountered-context.jsonld"
         deleteAndReload(contextUrl.toUri(), false).shouldFail {
             assertInstanceOf(ResourceNotFoundException::class.java, it)
             assertEquals(
@@ -645,7 +645,7 @@ class JsonLdUtilsTests {
 
     @Test
     fun `deleteAndReload should delete and reload a context from the cache`() = runTest {
-        val contextUrl = "http://localhost:8094/jsonld-contexts/ngsi-ld-core-context-v1.9.jsonld"
+        val contextUrl = "http://other.stellio.test/jsonld-contexts/ngsi-ld-core-context-v1.9.jsonld"
 
         // expand a term to populate the cache
         expandJsonLdTerm(INCOMING_TERM, listOf(contextUrl))
@@ -660,7 +660,7 @@ class JsonLdUtilsTests {
 
     @Test
     fun `deleteAndReload should delete a context from the cache and use the refreshed one`() = runTest {
-        val contextUrl = "http://localhost:8094/jsonld-contexts/apic.jsonld"
+        val contextUrl = "http://other.stellio.test/jsonld-contexts/apic.jsonld"
 
         assertEquals(
             INCOMING_IRI,
@@ -669,7 +669,7 @@ class JsonLdUtilsTests {
 
         deleteAndReload(contextUrl.toUri(), false).shouldSucceed()
 
-        val otherNamespaceContextUrl = "http://localhost:8094/jsonld-contexts/apic-other-namespace.jsonld"
+        val otherNamespaceContextUrl = "http://other.stellio.test/jsonld-contexts/apic-other-namespace.jsonld"
         assertEquals(
             "https://vocab.egm.io/incoming",
             expandJsonLdTerm(INCOMING_TERM, listOf(otherNamespaceContextUrl))
@@ -679,7 +679,7 @@ class JsonLdUtilsTests {
     @Test
     fun `deleteAndReload should invalidate the cached active contexts built from the deleted context`() = runTest {
         val contextName = "reloadable-context.jsonld"
-        val contextUrl = "http://localhost:8094/jsonld-contexts/$contextName"
+        val contextUrl = "http://other.stellio.test/jsonld-contexts/$contextName"
         val newIncomingIri = "https://vocab.egm.io/incoming"
         fun contextContent(incomingIri: String) = """{ "@context": { "$INCOMING_TERM": "$incomingIri" } }"""
 
@@ -699,7 +699,7 @@ class JsonLdUtilsTests {
         // Create a specific instance of the JSON-LD context server extension to be able to call check methods on it
         @JvmStatic
         @RegisterExtension
-        private val jsonLdContextServerExtension = JsonLdContextServerExtension(8094)
+        private val jsonLdContextServerExtension = JsonLdContextServerExtension("other.stellio.test")
     }
 
     @Test

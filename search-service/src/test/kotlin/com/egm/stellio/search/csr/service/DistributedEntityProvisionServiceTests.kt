@@ -21,6 +21,7 @@ import com.egm.stellio.shared.model.KeyValuePair
 import com.egm.stellio.shared.model.NGSILD_ALL_ENTITIES
 import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.queryparameter.QP
+import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.JsonLdUtils.compactEntity
@@ -40,7 +41,6 @@ import com.github.tomakehurst.wiremock.client.WireMock.stubFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlMatching
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import com.ninjasquad.springmockk.MockkBean
 import com.ninjasquad.springmockk.MockkSpyBean
 import io.mockk.coEvery
@@ -55,6 +55,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
@@ -65,7 +66,6 @@ import org.springframework.util.LinkedMultiValueMap
 import java.net.URI
 
 @SpringBootTest
-@WireMockTest(httpPort = 8089)
 @ActiveProfiles("test")
 class DistributedEntityProvisionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
@@ -907,5 +907,11 @@ class DistributedEntityProvisionServiceTests : WithTimescaleContainer, WithKafka
             multiStatusResponse,
             body
         )
+    }
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
     }
 }

@@ -6,6 +6,8 @@ import com.egm.stellio.shared.model.InternalErrorException
 import com.egm.stellio.shared.model.JSONLD_ID_KW
 import com.egm.stellio.shared.model.JSONLD_TYPE_KW
 import com.egm.stellio.shared.queryparameter.QueryParameter
+import com.egm.stellio.shared.support.WIREMOCK_URL
+import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.APIC_HEADER_LINK
 import com.egm.stellio.shared.util.INCOMING_TERM
 import com.egm.stellio.shared.util.NGSILD_TENANT_HEADER
@@ -21,6 +23,7 @@ import com.egm.stellio.subscription.model.Endpoint.AcceptType
 import com.egm.stellio.subscription.model.NotificationParams
 import com.egm.stellio.subscription.model.NotificationParams.FormatType
 import com.egm.stellio.subscription.model.NotificationParams.JoinType
+import com.egm.stellio.subscription.support.NOTIFICATION_ENDPOINT_URI
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
 import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor
@@ -31,23 +34,24 @@ import com.github.tomakehurst.wiremock.client.WireMock.stubFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.HttpHeaders
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, classes = [CoreAPIService::class])
-@WireMockTest(httpPort = 8089)
 @Import(WebClientConfig::class)
 @EnableConfigurationProperties(SubscriptionProperties::class)
 @ActiveProfiles("test")
@@ -142,7 +146,7 @@ class CoreAPIServiceTests {
                     attributes = listOf(INCOMING_TERM),
                     format = FormatType.NORMALIZED,
                     endpoint = Endpoint(
-                        uri = "http://localhost:8089/notification".toUri(),
+                        uri = NOTIFICATION_ENDPOINT_URI,
                         accept = AcceptType.JSONLD
                     ),
                     join = JoinType.FLAT,
@@ -240,10 +244,22 @@ class CoreAPIServiceTests {
             beehiveTestCId,
             NotificationParams(
                 attributes = emptyList(),
-                endpoint = Endpoint(uri = "http://localhost:8089/notification".toUri()),
+                endpoint = Endpoint(uri = NOTIFICATION_ENDPOINT_URI),
                 join = JoinType.INLINE
             ),
             APIC_HEADER_LINK,
             withRetry
         )
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun wireMockProperties(registry: DynamicPropertyRegistry) {
+            registry.add("subscription.entity-service-url") { WIREMOCK_URL }
+        }
+    }
 }

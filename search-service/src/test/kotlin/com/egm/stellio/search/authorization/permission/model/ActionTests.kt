@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test
 
 class ActionTests {
     private val authContexts = listOf(
-        "http://localhost:8093/jsonld-contexts/authorization.jsonld",
-        "http://localhost:8093/jsonld-contexts/ngsi-ld-core-context-v1.9.jsonld"
+        "http://stellio.test/jsonld-contexts/authorization.jsonld",
+        "http://stellio.test/jsonld-contexts/ngsi-ld-core-context-v1.9.jsonld"
     )
 
     @Test

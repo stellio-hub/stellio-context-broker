@@ -1,7 +1,7 @@
 {
     "@context": [
-      "http://localhost:8093/jsonld-contexts/egm.jsonld",
-      "http://localhost:8093/jsonld-contexts/aquac.jsonld",
-      "http://localhost:8093/jsonld-contexts/ngsi-ld-core-context-v1.9.jsonld"
+      "http://stellio.test/jsonld-contexts/egm.jsonld",
+      "http://stellio.test/jsonld-contexts/aquac.jsonld",
+      "http://stellio.test/jsonld-contexts/ngsi-ld-core-context-v1.9.jsonld"
     ]
   }

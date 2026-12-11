@@ -2,6 +2,7 @@ package com.egm.stellio.search.common.tenant
 
 import com.egm.stellio.shared.config.ApplicationProperties
 import com.egm.stellio.shared.config.TransactionalEitherConfiguration.Companion.TRANSACTION_ADVISOR_ORDER
+import com.egm.stellio.shared.config.supportsTransactionTimeout
 import com.egm.stellio.shared.config.withTransactionTimeout
 import io.r2dbc.postgresql.PostgresqlConnectionFactoryProvider
 import io.r2dbc.spi.ConnectionFactories
@@ -31,6 +32,11 @@ class DatabaseTenantConfig(
 
     internal val tenantConnectionFactories = mutableMapOf<String, ConnectionFactory>()
 
+    private val transactionTimeoutSupported: Boolean by lazy {
+        defaultConnectionFactoryOptions().build()
+            .supportsTransactionTimeout(applicationProperties.transactionTimeout)
+    }
+
     @Bean
     fun transactionManager(connectionFactory: ConnectionFactory): ReactiveTransactionManager =
         R2dbcTransactionManager(connectionFactory)
@@ -51,19 +57,22 @@ class DatabaseTenantConfig(
     ): R2dbcEntityOperations =
         createEntityTemplate(connectionFactory)
 
-    fun defaultConnectionFactory(): ConnectionFactory {
-        return ConnectionFactories.get(
-            ConnectionFactoryOptions.builder()
-                .from(ConnectionFactoryOptions.parse(r2dbcProperties.url as String))
-                .option(ConnectionFactoryOptions.USER, r2dbcProperties.username as String)
-                .option(ConnectionFactoryOptions.PASSWORD, r2dbcProperties.password as String)
+    fun defaultConnectionFactory(): ConnectionFactory =
+        ConnectionFactories.get(
+            defaultConnectionFactoryOptions()
                 .withTransactionTimeout(
                     applicationProperties.transactionTimeout,
-                    PostgresqlConnectionFactoryProvider.OPTIONS
+                    PostgresqlConnectionFactoryProvider.OPTIONS,
+                    transactionTimeoutSupported
                 )
                 .build()
         )
-    }
+
+    private fun defaultConnectionFactoryOptions(): ConnectionFactoryOptions.Builder =
+        ConnectionFactoryOptions.builder()
+            .from(ConnectionFactoryOptions.parse(r2dbcProperties.url as String))
+            .option(ConnectionFactoryOptions.USER, r2dbcProperties.username as String)
+            .option(ConnectionFactoryOptions.PASSWORD, r2dbcProperties.password as String)
 
     private fun createEntityTemplate(connectionFactory: ConnectionFactory): R2dbcEntityOperations {
         val dialect = DialectResolver.getDialect(connectionFactory)
@@ -95,7 +104,8 @@ class DatabaseTenantConfig(
                 .option(ConnectionFactoryOptions.PASSWORD, r2dbcProperties.password as String)
                 .withTransactionTimeout(
                     applicationProperties.transactionTimeout,
-                    PostgresqlConnectionFactoryProvider.OPTIONS
+                    PostgresqlConnectionFactoryProvider.OPTIONS,
+                    transactionTimeoutSupported
                 )
                 .build()
         )

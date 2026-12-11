@@ -12,8 +12,9 @@ import com.egm.stellio.shared.util.JsonLdUtils.compactTermWithCache
 import com.egm.stellio.shared.util.JsonLdUtils.expandJsonLdTermWithCache
 
 // Restrict the answer of a Context Source to the types and attributes declared in its registration.
-// Names in the answer are expanded to be compared with the registration, then compacted with the request contexts
-// (a Context Source may answer with full IRIs), and display names are recomputed from the FQN ids.
+// Names in the answer can be short names or full IRIs (e.g. terms not covered by the forwarded @context): they are
+// expanded to be compared with the registration, then compacted with the request contexts so that the merged
+// response uses one form per term. Display names are recomputed from the FQN ids.
 
 fun EntityTypeList.restrictTo(csr: ContextSourceRegistration, contexts: List<String>): EntityTypeList {
     val expand = termExpander(contexts)

@@ -75,7 +75,7 @@ class ContextSourceRegistrationService(
                 id, endpoint, mode,
                 information, operations, registration_name,
                 observation_interval_start, observation_interval_end,
-                management_interval_start, management_interval_end,
+                management_interval_start, management_interval_end, expires_at,
                 context_source_info, tenant, sub, created_at, modified_at,
                 times_sent, times_failed
             )
@@ -83,7 +83,7 @@ class ContextSourceRegistrationService(
                 :id, :endpoint, :mode,
                 :information, :operations, :registration_name,
                 :observation_interval_start, :observation_interval_end,
-                :management_interval_start, :management_interval_end,
+                :management_interval_start, :management_interval_end, :expires_at,
                 :context_source_info, :tenant, :sub, :created_at, :modified_at,
                 :times_sent, :times_failed
             )
@@ -98,6 +98,7 @@ class ContextSourceRegistrationService(
                 observation_interval_end = :observation_interval_end,
                 management_interval_start = :management_interval_start,
                 management_interval_end = :management_interval_end,
+                expires_at = :expires_at,
                 context_source_info = :context_source_info,
                 tenant = :tenant,
                 sub = :sub,
@@ -123,6 +124,7 @@ class ContextSourceRegistrationService(
             .bind("observation_interval_end", csr.observationInterval?.end)
             .bind("management_interval_start", csr.managementInterval?.start)
             .bind("management_interval_end", csr.managementInterval?.end)
+            .bind("expires_at", csr.expiresAt)
             .bind("context_source_info", Json.of(serialize(csr.contextSourceInfo)))
             .bind("tenant", csr.tenant)
             .bind("sub", getSubFromSecurityContext())
@@ -173,6 +175,7 @@ class ContextSourceRegistrationService(
                 observation_interval_end,
                 management_interval_start,
                 management_interval_end,
+                expires_at,
                 context_source_info,
                 tenant,
                 created_at,
@@ -216,8 +219,9 @@ class ContextSourceRegistrationService(
         filters: CSRFilters = CSRFilters(),
         limit: Int = Int.MAX_VALUE,
         offset: Int = 0,
+        includeExpired: Boolean = false
     ): List<ContextSourceRegistration> {
-        val filterQuery = buildWhereStatement(filters)
+        val filterQuery = buildWhereStatement(filters, includeExpired)
 
         val selectStatement =
             """
@@ -231,6 +235,7 @@ class ContextSourceRegistrationService(
                 observation_interval_end,
                 management_interval_start,
                 management_interval_end,
+                expires_at,
                 context_source_info,
                 tenant,
                 created_at,
@@ -258,8 +263,9 @@ class ContextSourceRegistrationService(
 
     suspend fun getContextSourceRegistrationsCount(
         filters: CSRFilters = CSRFilters(),
+        includeExpired: Boolean = false
     ): Either<APIException, Int> {
-        val filterQuery = buildWhereStatement(filters)
+        val filterQuery = buildWhereStatement(filters, includeExpired)
 
         val selectStatement =
             """
@@ -299,7 +305,7 @@ class ContextSourceRegistrationService(
         private val operationRegex = "${ContextSourceRegistration::operations.name}==([a-zA-Z]+)"
         private val validationRegex = "($operationRegex\\|?)+\$".toRegex()
 
-        private fun buildWhereStatement(csrFilters: CSRFilters): String {
+        private fun buildWhereStatement(csrFilters: CSRFilters, includeExpired: Boolean): String {
             val escapedIds = csrFilters.ids.map { it.toString().escapeSingleQuotes() }
             val idFilter = if (escapedIds.isNotEmpty()) {
                 val idsSqlList = escapedIds.joinToString(",", "(", ")") { "'$it'" }
@@ -353,7 +359,12 @@ class ContextSourceRegistrationService(
                 """.trimIndent()
             } else null
 
-            val filters = listOfNotNull(idFilter, typeFilter, idPatternFilter, csfFilter, attrsFilter)
+            val notExpiredFilter = if (!includeExpired)
+                "(csr.expires_at IS NULL OR csr.expires_at >= now())"
+            else null
+
+            val filters =
+                listOfNotNull(idFilter, typeFilter, idPatternFilter, csfFilter, attrsFilter, notExpiredFilter)
 
             return if (filters.isEmpty()) "true" else filters.joinToString(" AND ")
         }
@@ -379,6 +390,7 @@ class ContextSourceRegistrationService(
                         toOptionalZonedDateTime(row["management_interval_end"])
                     )
                 },
+                expiresAt = toOptionalZonedDateTime(row["expires_at"]),
                 contextSourceInfo = KeyValuePair.deserialize(toJsonString(row["context_source_info"])),
                 tenant = row["tenant"] as? String,
                 createdAt = toZonedDateTime(row["created_at"]),

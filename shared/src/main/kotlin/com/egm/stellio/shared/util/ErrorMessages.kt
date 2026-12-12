@@ -295,6 +295,7 @@ object ErrorMessages {
         const val NOT_ACCEPTABLE_MESSAGE = "Not acceptable"
         const val UNKNOWN_PATH_MESSAGE = "The requested path does not exist"
         const val MISSING_ENTITY_ID_IN_PATH_MESSAGE = "Missing entity id in the request path"
+        const val EMPTY_PATH_SEGMENT_MESSAGE = "The request path contains an empty identifier"
 
         fun badlyFormedLinkHeaderMessage(linkHeader: String) = "Link header is badly formed: $linkHeader"
         const val MISSING_AT_CONTEXT_JSON_LD_CONTENT_TYPE_MESSAGE =

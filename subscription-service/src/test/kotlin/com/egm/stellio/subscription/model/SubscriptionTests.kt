@@ -231,6 +231,23 @@ class SubscriptionTests {
     }
 
     @Test
+    fun `validate should reject a subscription with an empty entity type`() = runTest {
+        val payload = mapOf(
+            "id" to "urn:ngsi-ld:Beehive:1234567890".toUri(),
+            "type" to NGSILD_SUBSCRIPTION_TERM,
+            "entities" to listOf(mapOf("type" to "")),
+            "notification" to mapOf("endpoint" to mapOf("uri" to "http://my.endpoint/notifiy"))
+        )
+
+        val subscription = deserialize(payload, emptyList()).shouldSucceedAndResult()
+        subscription.validate()
+            .shouldFail {
+                assertInstanceOf<BadRequestDataException>(it)
+                assertEquals("Invalid type selection: ''", it.message)
+            }
+    }
+
+    @Test
     fun `validate should reject a subscription without entities and watchedAttributes`() = runTest {
         val payload = mapOf(
             "id" to "urn:ngsi-ld:Beehive:1234567890".toUri(),
@@ -716,6 +733,18 @@ class SubscriptionTests {
 
         assertFalse(deserializedSub.containsKey("createdAt"))
         assertFalse(deserializedSub.containsKey("modifiedAt"))
+    }
+
+    @Test
+    fun `prepareForRendering should keep expiresAt when sysAttrs are not asked`() {
+        val subscription = subscription.copy(expiresAt = ngsiLdDateTime().plusDays(1)).expand(APIC_COMPOUND_CONTEXTS)
+
+        val serializedSub = subscription.prepareForRendering(NGSILD_TEST_CORE_CONTEXT, includeSysAttrs = false)
+
+        val deserializedSub = deserializeObject(serializedSub)
+
+        assertTrue(deserializedSub.containsKey("expiresAt"))
+        assertFalse(deserializedSub.containsKey("createdAt"))
     }
 
     @Test

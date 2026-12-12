@@ -51,8 +51,10 @@ import com.egm.stellio.shared.util.BEEHIVE_TERM
 import com.egm.stellio.shared.util.ErrorMessages.Entity.attributeNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityOrAttrsNotFoundMessage
+import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.MISSING_ENTITY_ID_IN_PATH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.UNKNOWN_PATH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ORDER_BY_WITH_MATCHING_CSR_MESSAGE
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.INCOMING_TERM
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE
@@ -76,10 +78,12 @@ import io.mockk.mockkClass
 import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -524,6 +528,24 @@ class EntityHandlerTests {
             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
             .exchange()
             .expectStatus().isOk
+    }
+
+    @Test
+    fun `get entity by id should return an array when join is flat and no linked entity is found`() = runTest {
+        initializeRetrieveEntityMocks()
+        coEvery {
+            entityQueryService.queryEntity(any())
+        } returns ExpandedEntity(loadSampleData("beehive_expanded.jsonld").deserializeAsMap()).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities/$beehiveId?join=flat")
+            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$").isArray
+            .jsonPath("$.length()").isEqualTo(1)
+            .jsonPath("$[0].id").isEqualTo(beehiveId.toString())
     }
 
     @Test
@@ -1591,6 +1613,51 @@ class EntityHandlerTests {
     }
 
     @Test
+    fun `get entities should return 400 if orderBy is used without local=true and some CSRs match the query`() {
+        coEvery { distributedEntityConsumptionService.hasMatchingCSRsForQuery(any()) } returns true
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&orderBy=id")
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.BAD_REQUEST_DATA.type.toString())
+            .jsonPath("$.title").isEqualTo(ORDER_BY_WITH_MATCHING_CSR_MESSAGE)
+
+        coVerify(exactly = 0) { entityQueryService.queryEntities(any()) }
+    }
+
+    @Test
+    fun `get entities should accept orderBy without local=true if no CSR matches the query`() {
+        initializeQueryEntitiesMocks()
+        coEvery { distributedEntityConsumptionService.hasMatchingCSRsForQuery(any()) } returns false
+        coEvery {
+            entityQueryService.queryEntities(any())
+        } returns Pair(emptyList<ExpandedEntity>(), 0).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&orderBy=id")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody().json("[]")
+    }
+
+    @Test
+    fun `get entities should accept orderBy with local=true without looking for matching CSRs`() {
+        initializeQueryEntitiesMocks()
+        coEvery {
+            entityQueryService.queryEntities(any())
+        } returns Pair(emptyList<ExpandedEntity>(), 0).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&orderBy=id&local=true")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody().json("[]")
+
+        coVerify(exactly = 0) { distributedEntityConsumptionService.hasMatchingCSRsForQuery(any()) }
+    }
+
+    @Test
     fun `get entities should return 400 if required parameters are missing`() {
         webClient.get()
             .uri("/ngsi-ld/v1/entities")
@@ -1743,19 +1810,33 @@ class EntityHandlerTests {
     }
 
     @Test
-    fun `replace entity should return a 400 if entity id is not present in the path`() {
+    fun `replace entity should return a 405 if entity id is not present in the path`() {
         webClient.put()
             .uri("/ngsi-ld/v1/entities/")
             .exchange()
+            .expectStatus().isEqualTo(HttpStatus.METHOD_NOT_ALLOWED)
+            .expectHeader().value(HttpHeaders.ALLOW) { assertAllowedMethods(it, "GET", "HEAD", "POST", "DELETE") }
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "POST, /attrs",
+        "PATCH, /attrs",
+        "PATCH, /attrs/speed",
+        "DELETE, /attrs/speed",
+        "GET, /attrs/speed",
+        "PUT, /attrs/speed/value"
+    )
+    fun `attribute operations should return a 400 if entity id is not present in the path`(
+        method: String,
+        path: String
+    ) {
+        webClient.method(HttpMethod.valueOf(method))
+            .uri("/ngsi-ld/v1/entities/$path")
+            .bodyValue("{}")
+            .exchange()
             .expectStatus().isBadRequest
-            .expectBody().json(
-                """
-                {
-                    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
-                    "title": "Missing entity id when trying to replace an entity"
-                }
-                """.trimIndent()
-            )
+            .expectBody().jsonPath("$.title").isEqualTo(MISSING_ENTITY_ID_IN_PATH_MESSAGE)
     }
 
     @Test
@@ -2330,7 +2411,7 @@ class EntityHandlerTests {
     }
 
     @Test
-    fun `merge entity should return a 400 if entityId is missing`() {
+    fun `merge entity should return a 405 if entityId is missing`() {
         val jsonLdFile = ClassPathResource("/ngsild/aquac/fragments/DeadFishes_mergeEntity.json")
 
         webClient.patch()
@@ -2339,15 +2420,8 @@ class EntityHandlerTests {
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(jsonLdFile)
             .exchange()
-            .expectStatus().isBadRequest
-            .expectBody().json(
-                """
-                {
-                    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
-                    "title": "Missing entity id when trying to merge an entity"
-                }
-                """.trimIndent()
-            )
+            .expectStatus().isEqualTo(HttpStatus.METHOD_NOT_ALLOWED)
+            .expectHeader().value(HttpHeaders.ALLOW) { assertAllowedMethods(it, "GET", "HEAD", "POST", "DELETE") }
     }
 
     @Test
@@ -3414,4 +3488,7 @@ class EntityHandlerTests {
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(body)
             .exchange()
+
+    private fun assertAllowedMethods(allowHeader: String, vararg expectedMethods: String) =
+        assertEquals(expectedMethods.toSet(), allowHeader.split(",").map { it.trim() }.toSet())
 }

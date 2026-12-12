@@ -8,7 +8,7 @@ import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.EntityTypeSelection
 import com.egm.stellio.shared.queryparameter.QueryParameter
 import com.egm.stellio.shared.util.ErrorMessages.ServiceRegistration.SERVICE_REGISTRATION_QUERY_REQUIRED_MESSAGE
-import com.egm.stellio.shared.util.expandTypeSelection
+import com.egm.stellio.shared.util.parseTypeSelection
 import com.egm.stellio.shared.util.toListOfUri
 import org.springframework.util.MultiValueMap
 import java.net.URI
@@ -33,7 +33,7 @@ data class ServiceRegistrationFilters(
 
             ServiceRegistrationFilters(
                 ids = rawIds!!.split(",").toListOfUri().toSet(),
-                typeSelection = expandTypeSelection(rawType!!, contexts)!!
+                typeSelection = parseTypeSelection(rawType!!, contexts).bind()!!
             )
         }
     }

@@ -14,7 +14,6 @@ import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.AttributeProjection
 import com.egm.stellio.shared.model.AttributeProjection.Companion.parsePickOmitParameters
 import com.egm.stellio.shared.model.BadRequestDataException
-import com.egm.stellio.shared.model.EntitySelector
 import com.egm.stellio.shared.model.NotImplementedException
 import com.egm.stellio.shared.model.isWildcardTypeSelection
 import com.egm.stellio.shared.queryparameter.GeoQuery.Companion.parseGeoQueryParameters
@@ -27,6 +26,7 @@ import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.DISTRIBUTION_NOT
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ENTITY_MEMBER_IN_PICK_AND_OMIT_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.KEEP_AND_DROP_BOTH_PROVIDED_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.MISSING_REQUIRED_PURGE_QUERY_PARAMETER_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.MISSING_REQUIRED_QUERY_MEMBER_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.MISSING_REQUIRED_QUERY_PARAMETER_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.TYPE_WILDCARD_WITH_LOCAL_EQUAL_FALSE
 import com.egm.stellio.shared.util.JsonLdUtils
@@ -34,6 +34,7 @@ import com.egm.stellio.shared.util.decode
 import com.egm.stellio.shared.util.expandTypeSelection
 import com.egm.stellio.shared.util.parseAttrsParameter
 import com.egm.stellio.shared.util.parseQueryParameter
+import com.egm.stellio.shared.util.parseTypeSelection
 import com.egm.stellio.shared.util.toListOfUri
 import com.egm.stellio.shared.util.validateIdPattern
 import com.egm.stellio.shared.util.validateScopeQ
@@ -51,7 +52,7 @@ fun composeEntitiesQueryFromGet(
             ensure(localParameter != false) { BadRequestDataException(TYPE_WILDCARD_WITH_LOCAL_EQUAL_FALSE) }
             null to true
         } else
-            expandTypeSelection(queryParams.getFirst(QueryParameter.TYPE.key), contexts) to
+            parseTypeSelection(queryParams.getFirst(QueryParameter.TYPE.key), contexts).bind() to
                 (localParameter ?: false)
 
     val idPattern = validateIdPattern(queryParams.getFirst(QueryParameter.ID_PATTERN.key)).bind()
@@ -159,12 +160,8 @@ fun composeEntitiesQueryFromPost(
         } else localParameter ?: false
     ensure(localParameter != false) { NotImplementedException(DISTRIBUTION_NOT_IMPLEMENTED) }
     val entitySelectors = query.entities?.map { entitySelector ->
-        validateIdPattern(entitySelector.idPattern).bind()
-        EntitySelector(
-            entitySelector.id,
-            entitySelector.idPattern,
-            expandTypeSelection(entitySelector.typeSelection, contexts)!!
-        )
+        entitySelector.validate().bind()
+            .copy(typeSelection = expandTypeSelection(entitySelector.typeSelection, contexts)!!)
     }
     val q = query.q?.let { parseQQuery(it).bind() }
     val attrs = query.attrs.orEmpty().map { JsonLdUtils.expandJsonLdTerm(it.trim(), contexts) }.toSet()
@@ -201,6 +198,10 @@ fun composeEntitiesQueryFromPost(
     ).bind()
     val jsonKeys = query.jsonKeys.orEmpty().toSet()
     val expandValues = query.expandValues.orEmpty().toSet()
+    // too wide query (TS 104 175 §10.4.3.4)
+    ensure(!entitySelectors.isNullOrEmpty() || attrs.isNotEmpty() || q != null || geoQuery != null || local) {
+        BadRequestDataException(MISSING_REQUIRED_QUERY_MEMBER_MESSAGE)
+    }
 
     EntitiesQueryFromPost(
         entitySelectors = entitySelectors,

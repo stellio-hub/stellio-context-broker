@@ -73,6 +73,9 @@ object ErrorMessages {
         fun csrFailedToParseMessage(cause: String?) = "Context source registration cannot be parsed: $cause"
 
         const val CSR_REGISTRATION_INFO_EMPTY_MESSAGE = "RegistrationInfo should have at least one element"
+        const val CSR_INFORMATION_EMPTY_MESSAGE = "Member 'information' must contain at least one element"
+
+        fun csrIdCannotBeModifiedMessage(id: URI) = "The id of context source registration $id cannot be modified"
 
         fun csrDoesNotSupportDeletionMessage(csrId: URI) =
             "Context source registration $csrId does not support the deletion of entities"
@@ -268,6 +271,7 @@ object ErrorMessages {
         fun memberMustBePositiveMessage(memberName: String) = "Member '$memberName' must be greater than zero"
         fun memberMustBeFutureMessage(memberName: String) = "Member '$memberName' must be in the future"
         fun memberIsInvalidMessage(memberName: String) = "Member '$memberName' is invalid"
+        fun notImplementedMemberMessage(memberName: String) = "Member '$memberName' is not yet implemented"
 
         fun atLeastOneRequiredMessage(vararg members: String) =
             "At least one of ${members.joinToString(" or ") { "'$it'" }} is required"
@@ -290,6 +294,8 @@ object ErrorMessages {
         const val UNSUPPORTED_MEDIA_TYPE_MESSAGE = "Unsupported media type"
         const val NOT_ACCEPTABLE_MESSAGE = "Not acceptable"
         const val UNKNOWN_PATH_MESSAGE = "The requested path does not exist"
+        const val MISSING_ENTITY_ID_IN_PATH_MESSAGE = "Missing entity id in the request path"
+        const val EMPTY_PATH_SEGMENT_MESSAGE = "The request path contains an empty identifier"
 
         fun badlyFormedLinkHeaderMessage(linkHeader: String) = "Link header is badly formed: $linkHeader"
         const val MISSING_AT_CONTEXT_JSON_LD_CONTENT_TYPE_MESSAGE =
@@ -306,12 +312,11 @@ object ErrorMessages {
 
         const val JSON_PARSING_ERROR_MESSAGE = "JSON payload could not be parsed"
 
-        fun cannotDeserializeToObjectMessage(cause: String? = null) =
-            if (cause != null) "Data cannot be deserialized into an object ($cause)"
-            else "Data cannot be deserialized into an object"
-        fun cannotDeserializeToListMessage(cause: String? = null) =
-            if (cause != null) "Data cannot be deserialized into list of objects ($cause)"
-            else "Data cannot be deserialized into list of objects"
+        const val CANNOT_DESERIALIZE_TO_OBJECT_MESSAGE = "Data cannot be deserialized into an object"
+        const val CANNOT_DESERIALIZE_TO_LIST_MESSAGE = "Data cannot be deserialized into list of objects"
+        fun invalidJsonDocumentMessage(cause: String? = null) =
+            if (cause != null) "Payload is not a valid JSON document ($cause)"
+            else "Payload is not a valid JSON document"
         fun cannotDeserializeToValueMessage(cause: String? = null) =
             if (cause != null) "Data cannot be deserialized into a JSON value ($cause)"
             else "Data cannot be deserialized into a JSON value"
@@ -357,6 +362,8 @@ object ErrorMessages {
 
         const val MISSING_REQUIRED_QUERY_PARAMETER_MESSAGE =
             "One of 'type', 'attrs', 'q', 'geoQ' must be provided in the query unless local is true"
+        const val MISSING_REQUIRED_QUERY_MEMBER_MESSAGE =
+            "One of 'entities', 'attrs', 'q', 'geoQ' must be provided in the query unless local is true"
         const val MISSING_REQUIRED_PURGE_QUERY_PARAMETER_MESSAGE =
             "One of 'type', 'drop', 'keep', 'q', 'geoQ' must be provided in the query unless local is true"
         const val KEEP_AND_DROP_BOTH_PROVIDED_MESSAGE =
@@ -380,6 +387,8 @@ object ErrorMessages {
 
         fun invalidIdPatternMessage(idPattern: String?) = "Invalid pattern in parameter 'idPattern': $idPattern"
         const val INVALID_ID_PATTERN_MESSAGE = "Invalid pattern in member 'idPattern'"
+        fun invalidTypeSelectionMessage(typeSelection: String) =
+            "Invalid type selection: '$typeSelection'"
 
         fun invalidNearGeorelExpressionMessage(georel: String) = "Invalid expression for 'near' georel: $georel"
         fun invalidGeorelParameterMessage(georel: String) = "Invalid 'georel' parameter provided: $georel"
@@ -415,6 +424,9 @@ object ErrorMessages {
         const val PROJECTION_CONSECUTIVE_SEPARATORS_MESSAGE = "Expression cannot contain consecutive separators"
         const val TYPE_WILDCARD_WITH_LOCAL_EQUAL_FALSE = "Cannot use type=* with local=false"
         const val DISTRIBUTION_NOT_IMPLEMENTED = "The distribution is not yet implemented on this endpoint"
+        const val ORDER_BY_WITH_MATCHING_CSR_MESSAGE =
+            "Ordering is only supported on a query limited to the local scope, " +
+                "and some Context Source Registrations match the query: add local=true to the request"
 
         fun projectionInvalidCharactersMessage(invalidChars: String) = "Invalid characters in the value ($invalidChars)"
     }
@@ -430,7 +442,6 @@ object ErrorMessages {
         fun subscriptionAlreadyExistsMessage(subscriptionId: URI) = "Subscription $subscriptionId already exists"
         fun subscriptionFailedToParseMessage(cause: String?) = "Subscription cannot be parsed: $cause"
 
-        fun notImplementedMemberMessage(memberName: String) = "Member '$memberName' is not yet implemented"
         fun unknownNotificationTriggerMessage(trigger: String) = "Unknown notification trigger: $trigger"
         fun invalidEndpointUriMessage(uri: String) = "Invalid URI for endpoint: $uri"
 

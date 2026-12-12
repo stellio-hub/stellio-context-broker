@@ -9,12 +9,15 @@ import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.EntitySelector
 import com.egm.stellio.shared.model.JSONLD_CONTEXT_KW
 import com.egm.stellio.shared.model.NGSILD_LOCATION_TERM
+import com.egm.stellio.shared.model.NotImplementedException
 import com.egm.stellio.shared.util.CommaSeparatedToSetConverter
 import com.egm.stellio.shared.util.DataTypes
 import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.invalidTypeMessage
+import com.egm.stellio.shared.util.ErrorMessages.GenericValidation.notImplementedMemberMessage
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.unparsableQueryMessage
 import com.fasterxml.jackson.annotation.JsonFormat
 import tools.jackson.databind.annotation.JsonDeserialize
+import tools.jackson.databind.exc.UnrecognizedPropertyException
 
 /**
  * A Query data type as defined in TS 104 175 §5.2.6.5.1.
@@ -44,6 +47,8 @@ data class Query private constructor(
     val expandValues: Set<String>? = null
 ) {
     companion object {
+        private val notImplementedMembers = listOf("csf", "createEntityMap", "entityMapLifetime")
+
         operator fun invoke(queryBody: Map<String, Any>): Either<APIException, Query> = either {
             runCatching {
                 // the JSON-LD "@context" member, if present, is not part of the Query data type
@@ -57,7 +62,10 @@ data class Query private constructor(
                     it
                 },
                 {
-                    BadRequestDataException(unparsableQueryMessage(it.message)).left().bind<Query>()
+                    if (it is UnrecognizedPropertyException && it.propertyName in notImplementedMembers)
+                        NotImplementedException(notImplementedMemberMessage(it.propertyName)).left().bind<Query>()
+                    else
+                        BadRequestDataException(unparsableQueryMessage(it.message)).left().bind<Query>()
                 }
             )
         }

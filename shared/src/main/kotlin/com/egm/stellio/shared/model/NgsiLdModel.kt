@@ -2,12 +2,14 @@ package com.egm.stellio.shared.model
 
 val EXPANDED_ENTITY_SPECIFIC_MEMBERS = setOf(JSONLD_TYPE_KW, NGSILD_SCOPE_IRI)
 
-val NGSILD_SYSATTRS_TERMS = setOf(
+val NGSILD_SYSTEM_GENERATED_TERMS = setOf(
     NGSILD_CREATED_AT_TERM,
     NGSILD_MODIFIED_AT_TERM,
-    NGSILD_DELETED_AT_TERM,
-    NGSILD_EXPIRES_AT_TERM
+    NGSILD_DELETED_AT_TERM
 )
+
+// options=sysAttrs also includes the user-provided expiresAt for entities and attributes (TS 104 176 §6.4.5)
+val NGSILD_SYSATTRS_TERMS = NGSILD_SYSTEM_GENERATED_TERMS.plus(NGSILD_EXPIRES_AT_TERM)
 
 // List of members that are part of a core entity base definition (i.e., without attributes)
 val EXPANDED_ENTITY_CORE_MEMBERS = setOf(

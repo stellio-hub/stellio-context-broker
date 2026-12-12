@@ -73,6 +73,9 @@ object ErrorMessages {
         fun csrFailedToParseMessage(cause: String?) = "Context source registration cannot be parsed: $cause"
 
         const val CSR_REGISTRATION_INFO_EMPTY_MESSAGE = "RegistrationInfo should have at least one element"
+        const val CSR_INFORMATION_EMPTY_MESSAGE = "Member 'information' must contain at least one element"
+
+        fun csrIdCannotBeModifiedMessage(id: URI) = "The id of context source registration $id cannot be modified"
 
         fun csrDoesNotSupportDeletionMessage(csrId: URI) =
             "Context source registration $csrId does not support the deletion of entities"

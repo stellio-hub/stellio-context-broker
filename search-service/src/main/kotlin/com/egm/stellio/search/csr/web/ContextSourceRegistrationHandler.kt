@@ -110,9 +110,11 @@ class ContextSourceRegistrationHandler(
             csrFilters,
             paginationQuery.limit,
             paginationQuery.offset,
+            includeExpired = true
         ).serialize(contexts, mediaType, includeSysAttrs)
         val contextSourceRegistrationsCount = contextSourceRegistrationService.getContextSourceRegistrationsCount(
-            csrFilters
+            csrFilters,
+            includeExpired = true
         ).bind()
 
         buildQueryResponse(

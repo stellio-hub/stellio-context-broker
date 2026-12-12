@@ -736,6 +736,18 @@ class SubscriptionTests {
     }
 
     @Test
+    fun `prepareForRendering should keep expiresAt when sysAttrs are not asked`() {
+        val subscription = subscription.copy(expiresAt = ngsiLdDateTime().plusDays(1)).expand(APIC_COMPOUND_CONTEXTS)
+
+        val serializedSub = subscription.prepareForRendering(NGSILD_TEST_CORE_CONTEXT, includeSysAttrs = false)
+
+        val deserializedSub = deserializeObject(serializedSub)
+
+        assertTrue(deserializedSub.containsKey("expiresAt"))
+        assertFalse(deserializedSub.containsKey("createdAt"))
+    }
+
+    @Test
     fun `prepareForRendering should prepare a subscription as JSON with createdAt and modifiedAt if specified`() {
         val subscription = subscription.copy().expand(APIC_COMPOUND_CONTEXTS)
 

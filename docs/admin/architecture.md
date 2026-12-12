@@ -37,6 +37,10 @@ Currently, the following events are flowing inside the platform:
 
 One core principle of the event model is that an event is atomic, i.e., it contains only one operation. So, for instance, if 2 attributes are added to an entity, 2 events will be propagated.
 
+The only exception is the deletion of all the instances of an attribute (Delete Attribute with `deleteAll=true`, or
+deletion of an entity having a multi-instance attribute): it is propagated as a single `ATTRIBUTE_DELETE` event holding
+all the deleted instances, so that it gives a single notification.
+
 ### Delivery of entity events
 
 Entity events are published by `search-service` only once the database transaction of the operation has committed,
@@ -141,6 +145,23 @@ are JSON-LD compacted, but when sent by Stellio, they are JSON-LD expanded):
 }
 ```
 
+- Deletion of all the instances of an attribute (`deleteAll=true`): `datasetId` is absent, `previousPayload` is the
+  list of the previous payloads of all the deleted instances, and `updatedEntity` holds one NGSI-LD Null instance per
+  deleted instance
+
+```json
+{
+    "tenantName": "urn:ngsi-ld:tenant:stellio",
+    "entityId": "urn:ngsi-ld:Vehicle:A4567",
+    "entityTypes": ["https://vocab.egm.io/Vehicle"],
+    "attributeName": "https://vocab.egm.io/speed",
+    "previousPayload": "[{ \"value\":57 }, { \"value\":56, \"datasetId\": \"urn:ngsi-ld:Dataset:GPS\" }]",
+    "updatedEntity": "(expanded payload of the entity after the delete operation)",
+    "deleteAll": true,
+    "operationType": "ATTRIBUTE_DELETE"
+}
+```
+
 ### Mapping from Core API operations to `notificationTrigger` in subscriptions
 
 Starting from version 1.6.1 of the NGSI-LD specification, subscriptions support a new `notificationTrigger` member (see 5.2.12 for more details).
@@ -154,8 +175,8 @@ The following table summarizes the events triggered by each Core API operation:
 | Update Attributes              | `attributeCreated` (did non exist previously)<br>`attributeUpdated` (existed previously)<br>`attributeDeleted` (via NGSI-LD Null) |
 | Append Attributes              | `attributeCreated` (did non exist previously)<br>`attributeUpdated` (existed previously)|
 | Partial Attribute Update       | `attributeUpdated`<br>`attributeDeleted` (via NGSI-LD Null)                 |
-| Delete Attribute               | `attributeDeleted`                                                          |
-| Delete Entity                  | `entityDeleted`<br>one `attributeDeleted` event per attribute in the entity |
+| Delete Attribute               | `attributeDeleted` (a single one with `deleteAll=true`)                     |
+| Delete Entity                  | `entityDeleted`<br>one `attributeDeleted` event per attribute in the entity (`deleteAll=true` if it has several instances) |
 | Merge Entity                   | `attributeCreated` (did non exist previously)<br>`attributeUpdated` (existed previously)<br>`attributeDeleted` (via NGSI-LD Null) |
 | Replace Entity                 | `attributeDeleted` (does not exist in new entity)<br>`attributeCreated` (did non exist previously)<br>`attributeUpdated` (exists in previous and new entity) |
 | Replace Attribute              | `attributeUpdated`                                                          |

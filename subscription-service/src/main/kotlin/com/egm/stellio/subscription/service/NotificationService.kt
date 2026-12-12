@@ -8,9 +8,9 @@ import com.egm.stellio.shared.model.AttributeRepresentation
 import com.egm.stellio.shared.model.AttributesValuesMapping
 import com.egm.stellio.shared.model.AttributesValuesMapping.Companion.fromAttributeNameTerm
 import com.egm.stellio.shared.model.COMPACTED_ENTITY_CORE_MEMBERS
+import com.egm.stellio.shared.model.CompactedAttributeInstance
 import com.egm.stellio.shared.model.CompactedEntity
 import com.egm.stellio.shared.model.EntityRepresentation
-import com.egm.stellio.shared.model.ExpandedAttributeInstance
 import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.JSONLD_CONTEXT_KW
@@ -23,13 +23,13 @@ import com.egm.stellio.shared.model.NGSILD_TYPE_TERM
 import com.egm.stellio.shared.model.NgsiLdDataRepresentation
 import com.egm.stellio.shared.model.applyAttributeTransformation
 import com.egm.stellio.shared.model.filterPickAndOmit
+import com.egm.stellio.shared.model.getAttributeInstances
 import com.egm.stellio.shared.model.getTypeAndValue
 import com.egm.stellio.shared.model.toFinalRepresentation
 import com.egm.stellio.shared.model.toGeoJson
 import com.egm.stellio.shared.util.FEATURES_PROPERTY_TERM
 import com.egm.stellio.shared.util.FEATURE_COLLECTION_TYPE
 import com.egm.stellio.shared.util.GEO_JSON_MEDIA_TYPE
-import com.egm.stellio.shared.util.JsonLdUtils.compactAttribute
 import com.egm.stellio.shared.util.JsonLdUtils.compactEntity
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
@@ -107,7 +107,6 @@ class NotificationService(
                             addChangesInNotifiedEntity(
                                 expandedEntity.id,
                                 entities,
-                                updatedAttribute,
                                 previousPayload,
                                 notificationTrigger,
                                 contexts
@@ -258,7 +257,6 @@ class NotificationService(
     internal fun addChangesInNotifiedEntity(
         entityId: URI,
         compactedEntities: List<Map<String, Any?>>,
-        updatedAttribute: Pair<ExpandedTerm, URI?>?,
         previousPayload: Map<String, List<Any>>?,
         notificationTrigger: NotificationTrigger,
         contexts: List<String>
@@ -268,7 +266,7 @@ class NotificationService(
 
         val notifiedEntityWithPreviousValue = when (notificationTrigger) {
             NotificationTrigger.ATTRIBUTE_UPDATED, NotificationTrigger.ATTRIBUTE_DELETED -> {
-                updateWithPreviousAttributeValue(updatedAttribute!!, previousPayload!!, contexts, notifiedEntity)
+                updateWithPreviousAttributeValue(previousPayload!!, contexts, notifiedEntity)
             }
             NotificationTrigger.ENTITY_DELETED -> {
                 addPreviousAttributesValues(previousPayload!!, contexts, notifiedEntity)
@@ -324,47 +322,34 @@ class NotificationService(
         }
 
     private fun updateWithPreviousAttributeValue(
-        updatedAttribute: Pair<ExpandedTerm, URI?>,
-        previousPayload: Map<String, List<Any>>,
+        previousAttribute: Map<String, List<Any>>,
         contexts: List<String>,
         notifiedEntity: CompactedEntity
     ): Map<String, Any> {
-        val computedPreviousAttributeAndFragment = computePreviousAttributeAndFragment(
-            updatedAttribute,
-            previousPayload,
-            contexts
-        )
-        val inject = { value: Map<String, Any>, datasetId: String? ->
-            if (value[NGSILD_DATASET_ID_TERM] == datasetId) {
-                value.plus(computedPreviousAttributeAndFragment.second)
-            } else value
+        val compactedPreviousAttribute = compactEntity(ExpandedEntity(previousAttribute), contexts)
+        val compactedAttributeName = compactedPreviousAttribute.keys.first { it !in COMPACTED_ENTITY_CORE_MEMBERS }
+        val previousInstanceValues = compactedPreviousAttribute.getAttributeInstances()
+            .map { it.toPreviousInstanceValue() }
+            .associateBy { it.datasetId }
+        val inject = { instance: Map<String, Any> ->
+            previousInstanceValues[instance[NGSILD_DATASET_ID_TERM] as? String]
+                ?.let { instance.plus(it.previousValueTerm to it.previousValue) }
+                ?: instance
         }
 
         return notifiedEntity.mapValues { entry ->
-            if (entry.key == computedPreviousAttributeAndFragment.first) {
-                val updatedAttributeDatasetId = updatedAttribute.second?.toString()
-                applyAttributeTransformation(
-                    entry,
-                    { value -> inject(value, updatedAttributeDatasetId) },
-                    { values -> values.map { instanceValue -> inject(instanceValue, updatedAttributeDatasetId) } }
-                )
-            } else entry.value
+            if (entry.key == compactedAttributeName)
+                applyAttributeTransformation(entry, inject) { instances -> instances.map(inject) }
+            else entry.value
         }
     }
 
-    private fun computePreviousAttributeAndFragment(
-        updatedAttribute: Pair<ExpandedTerm, URI?>,
-        previousPayload: ExpandedAttributeInstance,
-        contexts: List<String>
-    ): Pair<String, Map<String, Any?>> {
-        val expandedPreviousMember = mapOf(updatedAttribute.first to listOf(previousPayload))
-        val compactedPreviousMember = compactAttribute(expandedPreviousMember, contexts)
-        val compactedAttributeName = compactedPreviousMember.keys.first()
-        val compactedAttributeTypeAndValue = compactedPreviousMember[compactedAttributeName]!!.getTypeAndValue()
-        val attributeValueMappings = fromAttributeNameTerm(compactedAttributeTypeAndValue.first)
-
-        return compactedAttributeName to mapOf(
-            attributeValueMappings.previousValueTerm to compactedAttributeTypeAndValue.second
+    private fun CompactedAttributeInstance.toPreviousInstanceValue(): PreviousInstanceValue {
+        val (attributeType, value) = this.getTypeAndValue()
+        return PreviousInstanceValue(
+            datasetId = this[NGSILD_DATASET_ID_TERM] as? String,
+            previousValueTerm = fromAttributeNameTerm(attributeType).previousValueTerm,
+            previousValue = value
         )
     }
 
@@ -442,3 +427,13 @@ class NotificationService(
             }
         ).plus(contexts?.let { mapOf(JSONLD_CONTEXT_KW to it) }.orEmpty())
 }
+
+/**
+ * The value of an attribute instance before a change, injected in the instance having the same datasetId when
+ * showChanges is true (e.g., as previousValue for a Property or previousObject for a Relationship)
+ */
+private data class PreviousInstanceValue(
+    val datasetId: String?,
+    val previousValueTerm: String,
+    val previousValue: Any?
+)

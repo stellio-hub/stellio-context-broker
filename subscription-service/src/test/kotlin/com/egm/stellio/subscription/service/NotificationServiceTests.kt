@@ -16,7 +16,6 @@ import com.egm.stellio.shared.model.NGSILD_NULL
 import com.egm.stellio.shared.model.NGSILD_PROPERTY_TERM
 import com.egm.stellio.shared.model.NGSILD_TYPE_TERM
 import com.egm.stellio.shared.model.NGSILD_VALUE_TERM
-import com.egm.stellio.shared.model.getDatasetId
 import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
@@ -153,7 +152,7 @@ class NotificationServiceTests {
             "value" to "Rucher Nantais"
         ),
         APIC_COMPOUND_CONTEXTS
-    ).second[0]
+    ).let { mapOf(it.first to it.second) }
 
     @Test
     fun `notifyMatchingSubscribers should notify the subscriber and update the subscription`() = runTest {
@@ -983,13 +982,12 @@ class NotificationServiceTests {
         val expandedPreviousAttribute = expandAttribute(
             compactedPreviousAttribute,
             APIC_COMPOUND_CONTEXTS
-        ).second[0]
+        )
 
         val compactedEntityWithPreviousValue = notificationService.addChangesInNotifiedEntity(
             apiaryId.toUri(),
             compactedEntitiesPayload.deserializeAsList(),
-            Pair(NAME_IRI, expandedPreviousAttribute.getDatasetId()),
-            expandedPreviousAttribute,
+            mapOf(expandedPreviousAttribute.first to expandedPreviousAttribute.second),
             ATTRIBUTE_UPDATED,
             APIC_COMPOUND_CONTEXTS
         ).find { it["id"] == apiaryId }!!
@@ -1012,7 +1010,6 @@ class NotificationServiceTests {
         val compactedEntityWithPreviousValue = notificationService.addChangesInNotifiedEntity(
             apiaryId.toUri(),
             compactedEntitiesPayload.deserializeAsList(),
-            null,
             expandedPreviousEntity as Map<String, List<Any>>?,
             ENTITY_DELETED,
             APIC_COMPOUND_CONTEXTS

@@ -290,6 +290,7 @@ object ErrorMessages {
         const val UNSUPPORTED_MEDIA_TYPE_MESSAGE = "Unsupported media type"
         const val NOT_ACCEPTABLE_MESSAGE = "Not acceptable"
         const val UNKNOWN_PATH_MESSAGE = "The requested path does not exist"
+        const val MISSING_ENTITY_ID_IN_PATH_MESSAGE = "Missing entity id in the request path"
 
         fun badlyFormedLinkHeaderMessage(linkHeader: String) = "Link header is badly formed: $linkHeader"
         const val MISSING_AT_CONTEXT_JSON_LD_CONTENT_TYPE_MESSAGE =

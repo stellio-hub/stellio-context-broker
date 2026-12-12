@@ -268,6 +268,7 @@ object ErrorMessages {
         fun memberMustBePositiveMessage(memberName: String) = "Member '$memberName' must be greater than zero"
         fun memberMustBeFutureMessage(memberName: String) = "Member '$memberName' must be in the future"
         fun memberIsInvalidMessage(memberName: String) = "Member '$memberName' is invalid"
+        fun notImplementedMemberMessage(memberName: String) = "Member '$memberName' is not yet implemented"
 
         fun atLeastOneRequiredMessage(vararg members: String) =
             "At least one of ${members.joinToString(" or ") { "'$it'" }} is required"
@@ -430,7 +431,6 @@ object ErrorMessages {
         fun subscriptionAlreadyExistsMessage(subscriptionId: URI) = "Subscription $subscriptionId already exists"
         fun subscriptionFailedToParseMessage(cause: String?) = "Subscription cannot be parsed: $cause"
 
-        fun notImplementedMemberMessage(memberName: String) = "Member '$memberName' is not yet implemented"
         fun unknownNotificationTriggerMessage(trigger: String) = "Unknown notification trigger: $trigger"
         fun invalidEndpointUriMessage(uri: String) = "Invalid URI for endpoint: $uri"
 

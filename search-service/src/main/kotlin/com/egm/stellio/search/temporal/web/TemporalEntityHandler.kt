@@ -3,6 +3,7 @@ package com.egm.stellio.search.temporal.web
 import arrow.core.Either
 import arrow.core.left
 import arrow.core.raise.either
+import arrow.core.raise.ensure
 import arrow.core.right
 import com.egm.stellio.search.csr.model.addWarnings
 import com.egm.stellio.search.csr.service.DistributedTemporalEntityConsumptionService
@@ -27,6 +28,7 @@ import com.egm.stellio.shared.model.toExpandedAttributes
 import com.egm.stellio.shared.model.toFinalRepresentation
 import com.egm.stellio.shared.queryparameter.AllowedParameters
 import com.egm.stellio.shared.queryparameter.QP
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ORDER_BY_WITH_MATCHING_CSR_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Temporal.INVALID_TEMPORAL_INSTANCE_MESSAGE
 import com.egm.stellio.shared.util.JSON_LD_CONTENT_TYPE
 import com.egm.stellio.shared.util.JSON_MERGE_PATCH_CONTENT_TYPE
@@ -161,6 +163,12 @@ class TemporalEntityHandler(
 
         val temporalEntitiesQuery =
             composeTemporalEntitiesQueryFromGet(applicationProperties.pagination, queryParams, contexts, true).bind()
+        // TS 104 175 §11.3.3.4: the execution is only distributed when some CSRs match the query
+        ensure(
+            temporalEntitiesQuery.entitiesQuery.local ||
+                temporalEntitiesQuery.entitiesQuery.ordering.orderBy.isEmpty() ||
+                !distributedTemporalEntityConsumptionService.hasMatchingCSRsForQuery(temporalEntitiesQuery)
+        ) { BadRequestDataException(ORDER_BY_WITH_MATCHING_CSR_MESSAGE) }
 
         val (localEntities, localTotal, localRange) = either {
             val (expandedEntities, total, range) =

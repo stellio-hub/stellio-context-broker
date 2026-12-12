@@ -98,17 +98,8 @@ class DistributedTemporalEntityConsumptionService(
         httpHeaders: HttpHeaders,
         queryParams: MultiValueMap<String, String>
     ): Triple<List<NGSILDWarning>, List<CompactedEntitiesWithCSR>, List<Int?>> {
-        val entitiesQuery = temporalEntitiesQuery.entitiesQuery
-        val csrFilters = CSRFilters(
-            ids = entitiesQuery.ids,
-            idPattern = entitiesQuery.idPattern,
-            typeSelection = entitiesQuery.typeSelection,
-            operations = Operation.QUERY_TEMPORAL.getMatchingOperations().toList(),
-            attrs = entitiesQuery.attrs
-        )
-
-        val matchingCSR = contextSourceRegistrationService.getContextSourceRegistrations(csrFilters)
-            .flatMap { it.toSingleEntityInfoCSRList(csrFilters) }
+        val csrFilters = temporalEntitiesQuery.toQueryCSRFilters()
+        val matchingCSR = getMatchingCSRs(csrFilters)
 
         return matchingCSR.parMap { csr ->
             val response = queryTemporalEntitiesFromContextSource(httpHeaders, csr, csrFilters, queryParams)
@@ -123,6 +114,9 @@ class DistributedTemporalEntityConsumptionService(
                 )
             }
     }
+
+    suspend fun hasMatchingCSRsForQuery(temporalEntitiesQuery: TemporalEntitiesQueryFromGet): Boolean =
+        getMatchingCSRs(temporalEntitiesQuery.toQueryCSRFilters()).isNotEmpty()
 
     suspend fun queryTemporalEntitiesFromContextSource(
         httpHeaders: HttpHeaders,
@@ -169,4 +163,17 @@ class DistributedTemporalEntityConsumptionService(
 
         return ContextSourceHttpUtils.callGetOnCsr(uri, httpHeaders, queryParams, csr)
     }
+
+    private fun TemporalEntitiesQueryFromGet.toQueryCSRFilters(): CSRFilters =
+        CSRFilters(
+            ids = entitiesQuery.ids,
+            idPattern = entitiesQuery.idPattern,
+            typeSelection = entitiesQuery.typeSelection,
+            operations = Operation.QUERY_TEMPORAL.getMatchingOperations().toList(),
+            attrs = entitiesQuery.attrs
+        )
+
+    private suspend fun getMatchingCSRs(csrFilters: CSRFilters): List<SingleEntityInfoCSR> =
+        contextSourceRegistrationService.getContextSourceRegistrations(csrFilters)
+            .flatMap { it.toSingleEntityInfoCSRList(csrFilters) }
 }

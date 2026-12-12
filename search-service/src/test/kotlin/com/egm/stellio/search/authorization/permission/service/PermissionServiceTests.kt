@@ -19,17 +19,22 @@ import com.egm.stellio.search.entity.service.EntityService
 import com.egm.stellio.search.support.WithKafkaContainer
 import com.egm.stellio.search.support.WithTimescaleContainer
 import com.egm.stellio.shared.WithMockCustomUser
+import com.egm.stellio.shared.model.AccessDeniedException
 import com.egm.stellio.shared.model.AlreadyExistsException
+import com.egm.stellio.shared.model.ExpandedEntity
+import com.egm.stellio.shared.model.JSONLD_ID_KW
+import com.egm.stellio.shared.model.JSONLD_TYPE_KW
 import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.model.SeeOtherException
+import com.egm.stellio.shared.model.toNgsiLdEntity
 import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.BEEKEEPER_IRI
 import com.egm.stellio.shared.util.ErrorMessages.Permission.permissionNotFoundMessage
 import com.egm.stellio.shared.util.GlobalRole.STELLIO_ADMIN
-import com.egm.stellio.shared.util.GlobalRole.STELLIO_CREATOR
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
+import com.egm.stellio.shared.util.loadAndExpandDeletedEntity
 import com.egm.stellio.shared.util.loadAndPrepareSampleData
 import com.egm.stellio.shared.util.loadSampleData
 import com.egm.stellio.shared.util.ngsiLdDateTime
@@ -51,6 +56,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate
@@ -157,7 +163,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
         val permission = Permission(
             assignee = USER_UUID,
             target = TargetAsset(scopes = createdScopes?.split(','), types = createdTypes?.split(',')),
-            action = Action.READ,
+            action = setOf(Action.READ),
             assigner = USER_UUID
         )
         permissionService.create(permission).shouldSucceed()
@@ -203,11 +209,148 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     }
 
     @Test
+    fun `upsert should persist permission title and description`() = runTest {
+        val permission = minimalPermission.copy(title = "Building access", description = "Read the building data.")
+        permissionService.create(permission).shouldSucceed()
+        permissionService.getById(permission.id).shouldSucceedWith { assertEquals(permission, it) }
+
+        val updated = permission.copy(title = "Building data access", description = null)
+        permissionService.upsert(updated).shouldSucceed()
+        permissionService.getById(permission.id).shouldSucceedWith { assertEquals(updated, it) }
+        permissionService.getPermissions(PermissionFilters(kind = PermissionKind.ASSIGNED))
+            .shouldSucceedWith { assertEquals(listOf(updated), it) }
+    }
+
+    @Test
+    fun `checkHasPermissionOnEntity should grant only the actions stored together in a permission`() = runTest {
+        val permission = gimmeRawPermission(target = TargetAsset(id = entityId), assignee = USER_UUID)
+            .copy(action = setOf(Action.DELETE, Action.UPDATE), assigner = null)
+        permissionService.create(permission).shouldSucceed()
+
+        permissionService.getById(permission.id).shouldSucceedWith {
+            assertEquals(permission.action, it.action)
+        }
+        permissionService.checkHasPermissionOnEntity(entityId, Action.DELETE).shouldSucceedWith { assertTrue(it) }
+        permissionService.checkHasPermissionOnEntity(entityId, Action.UPDATE).shouldSucceedWith { assertTrue(it) }
+        permissionService.checkHasPermissionOnEntity(entityId, Action.READ).shouldSucceedWith { assertFalse(it) }
+        permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE_PERMISSION)
+            .shouldFailWith { it is AccessDeniedException }
+
+        permissionService.getPermissions(PermissionFilters(action = Action.DELETE, kind = PermissionKind.ASSIGNED))
+            .shouldSucceedWith { assertEquals(listOf(permission.id), it.map(Permission::id)) }
+    }
+
+    @Test
+    fun `hasPermissionOnTarget should allow manage-permission grants within the matching type and scope`() = runTest {
+        val target = TargetAsset(types = listOf(BEEHIVE_IRI), scopes = listOf(beehiveScope))
+        val permission = gimmeRawPermission(target = target, action = Action.MANAGE_PERMISSION, assignee = USER_UUID)
+        permissionService.create(permission).shouldSucceed()
+
+        permissionService.hasPermissionOnTarget(target, Action.MANAGE_PERMISSION).shouldSucceed()
+        permissionService.hasPermissionOnTarget(target.copy(scopes = null), Action.MANAGE_PERMISSION)
+            .shouldFailWith { it is AccessDeniedException }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Action::class, names = ["CREATE", "WRITE"])
+    @WithMockCustomUser(sub = USER_UUID, name = "Mock User")
+    fun `createEntity should grant ownership with a matching create or write grant`(action: Action) = runTest {
+        val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_with_scope.jsonld").shouldSucceedAndResult()
+        val target = TargetAsset(types = entity.types, scopes = entity.scopes)
+        val permission = gimmeRawPermission(target = target, action = action, assignee = USER_UUID)
+        permissionService.create(permission).shouldSucceed()
+
+        entityService.createEntity(entity, expandedEntity).shouldSucceed()
+
+        permissionService.getEntitiesIdsOwnedBySubject(USER_UUID)
+            .shouldSucceedWith { assertEquals(listOf(entity.id), it) }
+        permissionService.checkHasPermissionOnEntity(entity.id, Action.DELETE).shouldSucceedWith { assertTrue(it) }
+    }
+
+    @Test
+    fun `createEntity should require a grant when the JWT only has the former creator role`() = runTest {
+        coEvery { subjectReferentialService.getCurrentSubjectClaims() } returns
+            listOf(USER_UUID, "stellio-creator").right()
+        val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_minimal.jsonld").shouldSucceedAndResult()
+        entityService.createEntity(entity, expandedEntity).shouldFailWith { it is AccessDeniedException }
+
+        val target = TargetAsset(id = entity.id)
+        permissionService.create(gimmeRawPermission(target = target, assignee = USER_UUID, action = Action.CREATE))
+            .shouldSucceed()
+        entityService.createEntity(entity, expandedEntity).shouldSucceed()
+    }
+
+    @Test
+    @WithMockCustomUser(sub = USER_UUID, name = "Mock User")
+    fun `createEntity should honor a grant for the requested ID`() = runTest {
+        val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_with_scope.jsonld").shouldSucceedAndResult()
+        val permission = gimmeRawPermission(target = TargetAsset(id = entity.id), assignee = USER_UUID)
+            .copy(action = setOf(Action.CREATE, Action.MANAGE_PERMISSION))
+        permissionService.create(permission).shouldSucceed()
+        permissionService.getPermissions()
+            .shouldSucceedWith { assertEquals(listOf(permission.id), it.map(Permission::id)) }
+
+        val otherEntity = ExpandedEntity(expandedEntity.members + (JSONLD_ID_KW to "urn:ngsi-ld:BeeHive:other"))
+        entityService.createEntity(otherEntity.toNgsiLdEntity().shouldSucceedAndResult(), otherEntity)
+            .shouldFailWith { it is AccessDeniedException }
+        entityService.createEntity(entity, expandedEntity).shouldSucceed()
+        permissionService.getPermissions(PermissionFilters(action = Action.OWN, kind = PermissionKind.ASSIGNED))
+            .shouldSucceedWith {
+                assertThat(it.map(Permission::target))
+                    .containsExactlyInAnyOrder(TargetAsset(id = entity.id), TargetAsset(scopes = listOf(beehiveScope)))
+            }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Action::class, names = ["ADMIN", "WRITE"])
+    fun `createEntity should check the replacement type and scope when restoring`(action: Action) = runTest {
+        val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_with_scope.jsonld").shouldSucceedAndResult()
+        val target = TargetAsset(types = entity.types, scopes = entity.scopes)
+        val permission = gimmeRawPermission(target = target, assignee = USER_UUID, action = action)
+        permissionService.create(permission).shouldSucceed()
+        entityService.createEntityPayload(entity, expandedEntity, ngsiLdDateTime()).shouldSucceed()
+        entityService.deleteEntityPayload(entity.id, ngsiLdDateTime(), loadAndExpandDeletedEntity(entity.id))
+            .shouldSucceed()
+
+        val expandedReplacement = ExpandedEntity(expandedEntity.members + (JSONLD_TYPE_KW to listOf(BEEKEEPER_IRI)))
+        val replacement = expandedReplacement.toNgsiLdEntity().shouldSucceedAndResult()
+        entityService.createEntity(replacement, expandedReplacement).shouldFailWith { it is AccessDeniedException }
+
+        val (expandedUnscoped, unscoped) = loadAndPrepareSampleData("beehive_minimal.jsonld").shouldSucceedAndResult()
+        entityService.createEntity(unscoped, expandedUnscoped).shouldFailWith { it is AccessDeniedException }
+
+        entityService.createEntity(entity, expandedEntity).shouldSucceed()
+    }
+
+    @Test
+    @WithMockCustomUser(sub = USER_UUID, name = "Mock User")
+    fun `createEntity should require update on the stored entity when restoring`() = runTest {
+        val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_with_scope.jsonld").shouldSucceedAndResult()
+        entityService.createEntityPayload(entity, expandedEntity, ngsiLdDateTime()).shouldSucceed()
+        entityService.deleteEntityPayload(entity.id, ngsiLdDateTime(), loadAndExpandDeletedEntity(entity.id))
+            .shouldSucceed()
+
+        val replacementTarget = TargetAsset(types = listOf(BEEKEEPER_IRI))
+        val createGrant = gimmeRawPermission(target = replacementTarget, assignee = USER_UUID, action = Action.CREATE)
+        permissionService.create(createGrant).shouldSucceed()
+        val expandedReplacement = ExpandedEntity(expandedEntity.members + (JSONLD_TYPE_KW to listOf(BEEKEEPER_IRI)))
+        val replacement = expandedReplacement.toNgsiLdEntity().shouldSucceedAndResult()
+        entityService.createEntity(replacement, expandedReplacement).shouldFailWith { it is AccessDeniedException }
+
+        val storedTarget = TargetAsset(types = entity.types)
+        val updateGrant = gimmeRawPermission(target = storedTarget, assignee = USER_UUID, action = Action.UPDATE)
+        permissionService.create(updateGrant).shouldSucceed()
+        entityService.createEntity(replacement, expandedReplacement).shouldSucceed()
+        permissionService.getPermissions(PermissionFilters(action = Action.OWN, kind = PermissionKind.ASSIGNED))
+            .shouldSucceedWith { assertEquals(TargetAsset(scopes = listOf(beehiveScope)), it.single().target) }
+    }
+
+    @Test
     fun `get a Permission with types and scopes should return the created Permission`() = runTest {
         val permision = Permission(
             assignee = USER_UUID,
             target = TargetAsset(scopes = listOf("/1"), types = listOf(BEEHIVE_IRI)),
-            action = Action.READ,
+            action = setOf(Action.READ),
             assigner = USER_UUID
         )
         permissionService.create(permision).shouldSucceed()
@@ -247,19 +390,19 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     @Test
     fun `query Permission on action should return all Permission matching the action`() = runTest {
         val readPermission = loadAndDeserializePermission("permission/permission_minimal.json")
-            .copy(id = "urn:readPermission".toUri(), action = Action.READ)
+            .copy(id = "urn:readPermission".toUri(), action = setOf(Action.READ))
         permissionService.create(readPermission).shouldSucceed()
 
         val writePermission = loadAndDeserializePermission("permission/permission_minimal.json")
-            .copy(id = "urn:writePermission".toUri(), action = Action.WRITE)
+            .copy(id = "urn:writePermission".toUri(), action = setOf(Action.WRITE))
         permissionService.create(writePermission).shouldSucceed()
 
         val adminPermission = loadAndDeserializePermission("permission/permission_minimal.json")
-            .copy(id = "urn:adminPermission".toUri(), action = Action.ADMIN)
+            .copy(id = "urn:adminPermission".toUri(), action = setOf(Action.ADMIN))
         permissionService.create(adminPermission).shouldSucceed()
 
         val ownPermission = loadAndDeserializePermission("permission/permission_minimal.json")
-            .copy(id = "urn:ownPermission".toUri(), action = Action.OWN)
+            .copy(id = "urn:ownPermission".toUri(), action = setOf(Action.OWN))
         permissionService.create(ownPermission).shouldSucceed()
 
         coEvery {
@@ -335,16 +478,13 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     @Test
     @WithMockCustomUser(sub = USER_UUID, name = "Mock User")
     fun `query Permission on target entities type should return an empty list if no Permission matches`() = runTest {
-        coEvery {
-            subjectReferentialService.getCurrentSubjectClaims()
-        } returns listOf(STELLIO_CREATOR.key).right() // allow entity creation
-
         val (expandedEntity, ngsiLdEntity) =
             loadAndPrepareSampleData("beehive_minimal.jsonld").shouldSucceedAndResult()
 
-        entityService.createEntity(
+        entityService.createEntityPayload(
             ngsiLdEntity,
-            expandedEntity
+            expandedEntity,
+            ngsiLdDateTime()
         ).shouldSucceed()
 
         val permission = minimalPermission.copy(target = TargetAsset(id = entityId))
@@ -548,7 +688,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             Permission(
                 assignee = USER_UUID,
                 target = TargetAsset(entityId),
-                action = Action.READ,
+                action = setOf(Action.READ),
                 assigner = USER_UUID
             )
         )
@@ -585,7 +725,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             Permission(
                 assignee = USER_UUID,
                 target = TargetAsset(entityId),
-                action = Action.READ,
+                action = setOf(Action.READ),
                 assigner = USER_UUID
             )
         )
@@ -604,7 +744,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             Permission(
                 assignee = USER_UUID,
                 target = TargetAsset(entityId),
-                action = Action.WRITE,
+                action = setOf(Action.WRITE),
                 assigner = USER_UUID
             )
         )
@@ -623,7 +763,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             Permission(
                 assignee = groupUuid,
                 target = TargetAsset(entityId),
-                action = Action.READ,
+                action = setOf(Action.READ),
                 assigner = USER_UUID
             )
         ).shouldSucceed()
@@ -667,7 +807,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             Permission(
                 assignee = USER_UUID,
                 target = TargetAsset(scopes = listOf(beehiveScope)),
-                action = Action.READ,
+                action = setOf(Action.READ),
                 assigner = USER_UUID
             )
         ).shouldSucceed()
@@ -695,7 +835,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             Permission(
                 assignee = USER_UUID,
                 target = TargetAsset(types = listOf(BEEHIVE_IRI)),
-                action = Action.READ,
+                action = setOf(Action.READ),
                 assigner = USER_UUID
             )
         ).shouldSucceed()
@@ -723,7 +863,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             Permission(
                 assignee = USER_UUID,
                 target = TargetAsset(scopes = listOf(beehiveScope), types = listOf(BEEHIVE_IRI)),
-                action = Action.READ,
+                action = setOf(Action.READ),
                 assigner = USER_UUID
             )
         ).shouldSucceed()
@@ -756,7 +896,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             Permission(
                 assignee = USER_UUID,
                 target = TargetAsset(scopes = listOf(nonMatchingScope), types = listOf(matchingType)),
-                action = Action.READ,
+                action = setOf(Action.READ),
                 assigner = USER_UUID
             )
         ).shouldSucceed()
@@ -768,7 +908,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             Permission(
                 assignee = USER_UUID,
                 target = TargetAsset(scopes = listOf(matchingScope), types = listOf(nonMatchingType)),
-                action = Action.READ,
+                action = setOf(Action.READ),
                 assigner = USER_UUID
             )
         ).shouldSucceed()

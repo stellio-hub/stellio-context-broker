@@ -110,13 +110,12 @@ class EntityService(
             val (neverExisted, markedDeleted) = entityQueryService.isMarkedAsDeleted(ngsiLdEntity.id).let {
                 it.isLeft() to it.getOrElse { false }
             }
-
+            authorizationService.userCanCreateEntity(ngsiLdEntity).bind()
             when {
-                neverExisted -> authorizationService.userCanCreateEntities().bind()
-                markedDeleted ->
-                    authorizationService.userCanAdminEntity(ngsiLdEntity.id).bind()
-                !markedDeleted ->
-                    AlreadyExistsException(entityAlreadyExistsMessage(ngsiLdEntity.id)).left().bind()
+                markedDeleted -> {
+                    authorizationService.userCanUpdateEntity(ngsiLdEntity.id).bind()
+                }
+                !neverExisted -> raise(AlreadyExistsException(entityAlreadyExistsMessage(ngsiLdEntity.id)))
             }
 
             val createdAt = ngsiLdDateTime()
@@ -135,10 +134,12 @@ class EntityService(
 
             ngsiLdEntity.getSpecificAccessPolicy()?.bind()
                 ?.let { specificAccessPolicy ->
+                    if (!neverExisted || authorizationService.userIsAdmin().isLeft())
+                        authorizationService.userCanManageEntity(ngsiLdEntity.id).bind()
                     authorizationService.createGlobalPermission(
                         ngsiLdEntity.id,
-                        action = specificAccessPolicy
-                    )
+                        specificAccessPolicy
+                    ).bind()
                 }
 
             if (neverExisted)
@@ -642,7 +643,7 @@ class EntityService(
             val sub = getSubFromSecurityContext()
             val currentEntity = entityQueryService.retrieve(entityId).bind()
             if (!inTransientPurge)
-                authorizationService.userCanAdminEntity(entityId).bind()
+                authorizationService.userCanDeleteEntity(entityId).bind()
 
             val deletedAt = ngsiLdDateTime()
             val deletedEntityPayload = currentEntity.toExpandedDeletedEntity(deletedAt)
@@ -703,7 +704,7 @@ class EntityService(
         val sub = getSubFromSecurityContext()
         val currentEntity = entityQueryService.retrieve(entityId, false).bind()
         if (!inUserDeletion)
-            authorizationService.userCanAdminEntity(entityId).bind()
+            authorizationService.userCanDeleteEntity(entityId).bind()
 
         val previousEntity = permanentyDeleteEntityPayload(entityId).bind()
         entityAttributeService.permanentlyDeleteAttributes(entityId).bind()
@@ -782,6 +783,7 @@ class EntityService(
         keep: Set<ExpandedTerm> = emptySet(),
         drop: Set<ExpandedTerm> = emptySet()
     ): Either<APIException, BatchOperationResult> = either {
+        val action = if (keep.isEmpty() && drop.isEmpty()) Action.DELETE else Action.UPDATE
         val matchingIds = entityQueryService.queryEntities(
             entitiesQuery.copy(
                 // pass a special value of -1 to say we want all the results
@@ -789,7 +791,7 @@ class EntityService(
                 paginationQuery = PaginationQuery(0, -1)
             ),
             excludeDeleted = true,
-            authorizationService.getAccessRightWithClauseAndFilter(Action.ADMIN)
+            authorizationService.getAccessRightWithClauseAndFilter(action)
         )
 
         if (matchingIds.isEmpty())

@@ -5,6 +5,7 @@ import com.egm.stellio.shared.model.NGSILD_SYSATTRS_TERMS
 import com.fasterxml.jackson.annotation.JsonInclude
 import org.springframework.http.MediaType
 import tools.jackson.databind.DeserializationFeature
+import tools.jackson.databind.cfg.EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.jacksonMapperBuilder
 
@@ -16,6 +17,7 @@ object DataTypes {
         jacksonMapperBuilder()
             .changeDefaultPropertyInclusion { incl -> incl.withValueInclusion(JsonInclude.Include.NON_NULL) }
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true)
+            .enable(FAIL_ON_NUMBERS_FOR_ENUMS)
             .findAndAddModules()
             .build()
 

@@ -43,6 +43,8 @@ The permissions are represented by a `Permission` data type.
 {
   "id" : "urn:permission:uuid",
   "type" : "Permission",
+  "title": "Building data access",
+  "description": "Allows the assignee to read and update the building entity.",
   "target" : {
     "id" : "my:entity:id",
     "types" : ["CompactedType1", "CompactedType2"],
@@ -50,7 +52,7 @@ The permissions are represented by a `Permission` data type.
   },
   "assignee" : "subjectID", 
   "assigner": "subjectID",
-  "action":  "write",
+  "action": ["read", "update"],
   "@context": "https://easy-global-market.github.io/ngsild-api-data-models/authorization/jsonld-contexts/authorization-compound.jsonld"
 }
 ```
@@ -62,6 +64,8 @@ The following properties are used:
 
 - `id`: a unique identifier of the permission (should be a URI)
 - `type`: should always be "Permission"
+- `title`: optional field with no specific mechanism
+- `description`: optional field with no specific mechanism
 - `target`:
     - `id`:
         - id of an existing entity
@@ -84,28 +88,40 @@ The following properties are used:
     - `urn:ngsi-ld:Subject:authenticated` meaning the permission applies to any authenticated subject
     - `urn:ngsi-ld:Subject:public` meaning the permission give public access to the target. (only allowed if `application.authentication.allow-public-permission` is set to true)
 - `assigner`: id of the creator
-- `action`: can be "read", "write", "admin" and "own"
+- `action`: Action or Action[], The supported actions are:
+    - `read` for retrieving and querying entities and their temporal representations
+    - `create` for creating entities, including their initial attributes
+    - `update` for modifying entities, including adding, changing, or removing their attributes or temporal instances
+    - `delete` for deleting entities or their entire temporal representation
+    - `manage-permission` for creating, editing, and deleting permissions on the target
+    - `write` grants `read`, `update` and `create`.
+    - `admin` grants `write`, `delete`, and `manage-permission`
+    - `own` grants the same access as `admin` .
+
+Restoring a deleted entity requires `update` access to the stored entity and `create` access to the proposed replacement.
 
 A permission targeting types and scopes gives the right to entities having a matching type **AND** a matching scope 
 
-To avoid security issues and keep computing time low, it is not possible to combine multiple permissions.
-For example, if you gain admin rights on type `A` and `B` from different permission, you can't create or see permission on type `[A,B]`
+To manage a permission that targets several types or scopes, the subject needs one grant covering the whole target.
+For example, managing type `A` and type `B` through separate permissions does not grant management of a permission targeting `[A,B]` together.
 
 ##### Owner permission
 An owner permission is created when a scope or entity is created for the first time.
 This permission gives the same right as an admin permission, except you cannot add, modify or delete "own" permissions.
 
+[//]: # (todo discuss and implment replacement -in another PR-)
+
 
 #### Permission provision
 
-To be able to create, update or delete a permission, the subject must be an administrator of the target of the permission.
+To create, update, or delete a permission, the subject must have the `manage-permission` action on its target.
 
 ##### Special business rules
 
 - Modifying or creating a permission with the "own" action is forbidden
-- Combining the "admin" action with the special "any authenticated" assignee (`urn:ngsi-ld:Subject:authenticated`) is forbidden
+- Combining the "manage-permission" action with the special "any authenticated" assignee (`urn:ngsi-ld:Subject:authenticated`) is forbidden
 - Combining a non "read" action with the special "public" assignee (`urn:ngsi-ld:Subject:public`) is forbidden
-- Creating a permission with the same assignee, action and target as an existing permission is considered redundant
+- Creating a permission with the same assignee, actions, and target as an existing permission is considered redundant
 and results in a 303 (See Other) response
 
 ##### Create a permission
@@ -129,10 +145,15 @@ and results in a 303 (See Other) response
 
 -  PATCH /auth/permissions/{id}
 
+A PATCH that includes `action` replaces the permission's action set.
+Set `title` or `description` to `null` to clear that field.
+
 Note:
 
 - Modifying a permission will make you the new assigner of this permission. It is not possible to put someone else than you as an assigner.
 - If a target is specified, it will entirely replace the previous target.
+- Set `title` or `description` to `null` to clear that field.
+- providing the action attribute will replace all the actions the permission previously gave.
 
 ##### Delete a permission
 
@@ -205,8 +226,9 @@ You can filter the requested permissions with the following query parameters:
 - `assignee=my:assignee` to get the permissions directly assigned to “my:assignee”
 - `assigner=my:assigner` to get the permissions created by “my:assigner”
 - `action=read` to get the permissions giving the right to read
-    - the default value is admin
-    - also return the actions including the requested action (i.e., requesting write permissions also return admin and own permissions)
+    - the parameter accepts one action
+    - the filter matches any action in a permission that grants the requested right. For example, `action=update`
+      also matches `write`, `admin`, or `own`.
 
 You can ask to retrieve the entity and the assignee information in the same request by adding `details=true` in the query parameters.
 In addition, you can filter what property of the target entity you want to retrieve by adding `detailsPick=attr1`

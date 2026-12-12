@@ -13,6 +13,7 @@ import com.egm.stellio.shared.util.toUri
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
@@ -42,15 +43,8 @@ class TemporalServiceTests {
 
     private val entityUri = "urn:ngsi-ld:BeeHive:TESTC".toUri()
 
-    private fun mockkAuthorizationForCreation() {
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
-        coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
-        coEvery { authorizationService.createEntityOwnerRight(any()) } returns Unit.right()
-    }
-
     @Test
     fun `createOrUpdateTemporalEntity should create a temporal entity when it does not exist yet`() = runTest {
-        mockkAuthorizationForCreation()
         coEvery {
             entityQueryService.isMarkedAsDeleted(entityUri)
         } returns ResourceNotFoundException("Entity does not exist").left()
@@ -64,19 +58,26 @@ class TemporalServiceTests {
 
     @Test
     fun `createOrUpdateTemporalEntity should create a temporal entity when it exists but is deleted`() = runTest {
-        mockkAuthorizationForCreation()
-        coEvery { entityQueryService.isMarkedAsDeleted(entityUri) } returns false.right()
-        coEvery { entityService.createEntity(any(), any()) } returns Unit.right()
+        coEvery { authorizationService.userCanUpdateEntity(entityUri) } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
+        coEvery { entityQueryService.isMarkedAsDeleted(entityUri) } returns true.right()
+        coEvery { entityService.createEntityPayload(any(), any(), any()) } returns Unit.right()
         coEvery { entityService.upsertAttributes(any(), any()) } returns Unit.right()
 
         val expandedEntity = loadAndExpandSampleData("temporal/beehive_create_temporal_entity.jsonld")
 
         temporalService.createOrUpdateTemporalEntity(entityUri, expandedEntity).shouldSucceed()
+
+        coVerifyOrder {
+            authorizationService.userCanUpdateEntity(entityUri)
+            authorizationService.userCanCreateEntity(any())
+            entityService.createEntityPayload(any(), any(), any())
+        }
     }
 
     @Test
     fun `createOrUpdateTemporalEntity should upsert a temporal entity when it exists and is not deleted`() = runTest {
-        mockkAuthorizationForCreation()
+        coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
         coEvery { entityQueryService.isMarkedAsDeleted(entityUri) } returns false.right()
         coEvery { entityService.upsertAttributes(any(), any()) } returns Unit.right()
 

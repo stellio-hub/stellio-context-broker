@@ -1,6 +1,7 @@
 package com.egm.stellio.search.authorization.permission.model
 
 import arrow.core.Either
+import arrow.core.flatMap
 import arrow.core.left
 import arrow.core.right
 import com.egm.stellio.shared.model.APIException
@@ -13,26 +14,37 @@ import com.egm.stellio.shared.util.ErrorMessages.BatchOperation.PAYLOAD_MUST_BE_
 import com.egm.stellio.shared.util.ErrorMessages.BatchOperation.PAYLOAD_SINGLE_INSTANCE_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Permission.GLOBAL_POLICY_RESTRICTION_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Permission.invalidActionMessage
-import com.egm.stellio.shared.util.toSqlList
+import com.egm.stellio.shared.util.toSqlArray
 import com.fasterxml.jackson.annotation.JsonProperty
 
-enum class Action(val value: String, private val includedIn: Set<Action> = emptySet()) {
+enum class Action(val value: String, private val impliedBy: Set<Action> = emptySet()) {
     @JsonProperty("own")
     OWN("own"),
 
     @JsonProperty("admin")
-    ADMIN("admin", includedIn = setOf(OWN)),
+    ADMIN("admin", setOf(OWN)),
 
     @JsonProperty("write")
-    WRITE("write", includedIn = setOf(OWN, ADMIN)),
+    WRITE("write", setOf(ADMIN, OWN)),
 
     @JsonProperty("read")
-    READ("read", includedIn = setOf(OWN, ADMIN, WRITE));
+    READ("read", setOf(WRITE, ADMIN, OWN)),
 
-    fun getIncludedIn(): Set<Action> = includedIn + this
+    @JsonProperty("create")
+    CREATE("create", setOf(WRITE, ADMIN, OWN)),
 
-    fun includedInToSqlList(): String =
-        getIncludedIn().map { it.value }.toSqlList()
+    @JsonProperty("update")
+    UPDATE("update", setOf(WRITE, ADMIN, OWN)),
+
+    @JsonProperty("delete")
+    DELETE("delete", setOf(ADMIN, OWN)),
+
+    @JsonProperty("manage-permission")
+    MANAGE_PERMISSION("manage-permission", setOf(ADMIN, OWN));
+
+    fun includedIn(): Set<Action> = impliedBy + this
+
+    fun includedInSql(): String = includedIn().map { it.value }.toSqlArray()
 
     companion object {
         fun fromString(action: String): Either<APIException, Action> =
@@ -52,14 +64,13 @@ fun NgsiLdAttribute.getSpecificAccessPolicy(): Either<APIException, Action> {
     if (ngsiLdAttributeInstance !is NgsiLdPropertyInstance)
         return BadRequestDataException(PAYLOAD_MUST_BE_PROPERTY_MESSAGE).left()
 
-    return when (ngsiLdAttributeInstance.value.toString()) {
+    val value = ngsiLdAttributeInstance.value.toString()
+    return when (value) {
         "AUTH_READ" -> Action.READ.right()
         "AUTH_WRITE" -> Action.WRITE.right()
-        else -> Action.fromString(ngsiLdAttributeInstance.value.toString())
-            .onRight {
-                if (it !in setOf(Action.READ, Action.WRITE))
-                    BadRequestDataException(GLOBAL_POLICY_RESTRICTION_MESSAGE).left()
-                else it.right()
-            }
+        else -> Action.fromString(value).flatMap { action ->
+            if (action in setOf(Action.READ, Action.WRITE, Action.UPDATE)) action.right()
+            else BadRequestDataException(GLOBAL_POLICY_RESTRICTION_MESSAGE).left()
+        }
     }
 }

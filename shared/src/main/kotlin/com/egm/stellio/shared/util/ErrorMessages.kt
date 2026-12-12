@@ -29,9 +29,8 @@ object ErrorMessages {
             if (entityId != null) "User is not authorized to modify entity $entityId"
             else "User is not authorized to modify entity"
 
-        fun userNotAuthorizedToAdminEntityMessage(entityId: URI? = null) =
-            if (entityId != null) "User is not authorized to admin entity $entityId"
-            else "User is not authorized to admin entity"
+        fun userNotAuthorizedToDeleteEntityMessage(entityId: URI) =
+            "User is not authorized to delete entity $entityId"
 
         fun userNotHavingRequiredRolesMessage(roles: Set<GlobalRole>) =
             "User does not have any of the required roles: $roles"
@@ -340,14 +339,17 @@ object ErrorMessages {
         fun unauthorizedRetrieveMessage(permissionId: URI) = "User is not authorized to read permission $permissionId"
 
         const val GLOBAL_POLICY_RESTRICTION_MESSAGE = "Only read and write are accepted as global policy"
+        const val PERMISSION_ACTIONS_REQUIRED_MESSAGE = "Permission must contain at least one action"
         const val OWN_PERMISSION_CREATE_UPDATE_PROHIBITED_MESSAGE =
             "Permission with an 'own' action cannot be updated or created"
         const val OWN_PERMISSION_DELETE_PROHIBITED_MESSAGE = "Permission with an 'own' action cannot be deleted"
-        const val AUTHENTICATED_ADMIN_PROHIBITED_MESSAGE = "Admin right cannot be added for every authenticated user"
+        const val AUTHENTICATED_MANAGED_PROHIBITED_MESSAGE =
+            "Permission management cannot be granted to every authenticated user"
         const val PUBLIC_NON_READ_PROHIBITED_MESSAGE = "Non-read right cannot be added for public access"
 
         fun invalidActionMessage(action: String) =
-            "Invalid action: '$action', must be 'own', 'admin', 'write', or 'read'"
+            "Invalid action: '$action', must be one of 'own', 'admin', 'write', 'read', " +
+                "'create', 'update', 'delete', or 'manage-permission'"
     }
 
     object QueryParameter {

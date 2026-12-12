@@ -14,9 +14,7 @@ import com.egm.stellio.shared.WithMockCustomUser
 import com.egm.stellio.shared.model.AccessDeniedException
 import com.egm.stellio.shared.util.ADMIN_ROLES
 import com.egm.stellio.shared.util.AuthContextModel.GENERIC_SUBJECTS
-import com.egm.stellio.shared.util.CREATION_ROLES
 import com.egm.stellio.shared.util.GlobalRole.STELLIO_ADMIN
-import com.egm.stellio.shared.util.GlobalRole.STELLIO_CREATOR
 import com.egm.stellio.shared.util.SubjectType
 import com.egm.stellio.shared.util.shouldSucceed
 import com.egm.stellio.shared.util.shouldSucceedAndResult
@@ -520,7 +518,7 @@ class SubjectReferentialServiceTests : WithTimescaleContainer, WithKafkaContaine
             subjectInfo = EMPTY_JSON_PAYLOAD
         )
         subjectReferentialService.create(subjectReferential)
-        subjectReferentialService.hasOneOfGlobalRoles(listOf(USER_UUID), CREATION_ROLES)
+        subjectReferentialService.hasOneOfGlobalRoles(listOf(USER_UUID), ADMIN_ROLES)
             .shouldSucceedWith { assertFalse(it) }
     }
 
@@ -534,19 +532,6 @@ class SubjectReferentialServiceTests : WithTimescaleContainer, WithKafkaContaine
         )
         subjectReferentialService.create(subjectReferential)
         subjectReferentialService.hasOneOfGlobalRoles(listOf(USER_UUID), ADMIN_ROLES)
-            .shouldSucceedWith { assertTrue(it) }
-    }
-
-    @Test
-    fun `hasOneOfGlobalRoles should return true when user has creation roles`() = runTest {
-        val subjectReferential = SubjectReferential(
-            subjectId = USER_UUID,
-            subjectType = SubjectType.USER,
-            subjectInfo = EMPTY_JSON_PAYLOAD,
-            globalRoles = listOf(STELLIO_CREATOR, STELLIO_ADMIN)
-        )
-        subjectReferentialService.create(subjectReferential)
-        subjectReferentialService.hasOneOfGlobalRoles(listOf(USER_UUID), CREATION_ROLES)
             .shouldSucceedWith { assertTrue(it) }
     }
 
@@ -567,11 +552,11 @@ class SubjectReferentialServiceTests : WithTimescaleContainer, WithKafkaContaine
                 subjectId = GROUP_UUID,
                 subjectType = SubjectType.GROUP,
                 subjectInfo = getSubjectInfoForGroup(GROUP_UUID),
-                globalRoles = listOf(STELLIO_CREATOR, STELLIO_ADMIN)
+                globalRoles = listOf(STELLIO_ADMIN)
             )
         )
         val uuids = subjectReferentialService.getCurrentSubjectClaims().shouldSucceedAndResult()
-        subjectReferentialService.hasOneOfGlobalRoles(uuids, CREATION_ROLES)
+        subjectReferentialService.hasOneOfGlobalRoles(uuids, ADMIN_ROLES)
             .shouldSucceedWith { assertTrue(it) }
     }
 }

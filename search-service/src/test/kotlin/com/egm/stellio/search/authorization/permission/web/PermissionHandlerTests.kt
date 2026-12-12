@@ -34,6 +34,9 @@ import io.r2dbc.postgresql.codec.Json
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
@@ -110,7 +113,9 @@ class PermissionHandlerTests {
 
     @Test
     fun `get Permission by id should return 200 when it exists`() = runTest {
-        val permission = gimmeRawPermission()
+        val title = "Building access"
+        val description = "Read the building data."
+        val permission = gimmeRawPermission().copy(title = title, description = description)
 
         coEvery { permissionService.hasPermissionOnTarget(any(), any()) } returns Unit.right()
         coEvery { permissionService.getById(any()) } returns permission.right()
@@ -121,10 +126,33 @@ class PermissionHandlerTests {
             .exchange()
             .expectStatus().isOk
             .expectBody()
+            .jsonPath("$.title").isEqualTo(title)
+            .jsonPath("$.description").isEqualTo(description)
             .jsonPath("$.createdAt").doesNotExist()
             .jsonPath("$.modifiedAt").doesNotExist()
 
         coVerify { permissionService.getById(id) }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Action::class, names = ["CREATE", "READ"])
+    fun `get Permission with details should return the ID of a missing target`(action: Action) = runTest {
+        val permission = gimmeRawPermission(id = id, action = action)
+
+        coEvery { permissionService.getById(id) } returns permission.right()
+        coEvery { subjectReferentialService.getCurrentSubjectClaims() } returns listOf(userUuid).right()
+        coEvery { subjectReferentialService.retrieve(any()) } returns baseSubject.right()
+        coEvery { permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE_PERMISSION) } returns
+            Unit.right()
+        coEvery { entityQueryService.queryEntity(any(), excludeDeleted = false) } returns
+            ResourceNotFoundException("").left()
+
+        webClient.get()
+            .uri("$permissionUri/$id?details=true")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$.target.id").isEqualTo(permission.target.id.toString())
     }
 
     @Test
@@ -534,8 +562,12 @@ class PermissionHandlerTests {
     }
 
     @Test
-    fun `create Permission should return a 204 if the creation succeeded`() = runTest {
-        val jsonLdFile = ClassPathResource("/ngsild/permission/permission_minimal.json")
+    fun `create Permission should accept multiple actions and metadata`() = runTest {
+        val title = "Building access"
+        val description = "Read and update the building data."
+        val payload = ClassPathResource("/ngsild/permission/permission_minimal.json").inputStream
+            .bufferedReader().use { it.readText().deserializeAsMap() } +
+            mapOf("action" to listOf("read", "update"), "title" to title, "description" to description)
 
         coEvery { permissionService.hasPermissionOnTarget(any(), any()) } returns Unit.right()
         coEvery { subjectReferentialService.retrieve(any()) } returns baseSubject.right()
@@ -550,12 +582,110 @@ class PermissionHandlerTests {
                 it.contentType = MediaType.APPLICATION_JSON
                 it.add(HttpHeaders.LINK, AQUAC_HEADER_LINK)
             }
-            .bodyValue(jsonLdFile)
+            .bodyValue(payload)
             .exchange()
             .expectStatus().isCreated
             .expectHeader().exists("Location")
 
-        coVerify(exactly = 1) { permissionService.create(any()) }
+        coVerify(exactly = 1) {
+            permissionService.create(
+                match {
+                    it.action == setOf(Action.READ, Action.UPDATE) && it.title == title && it.description == description
+                }
+            )
+        }
+    }
+
+    @Test
+    fun `update Permission should retain omitted metadata and clear a null field`() = runTest {
+        val title = "Building access"
+        val permission = gimmeRawPermission(id = id).copy(title = title, description = "Read the building data.")
+
+        coEvery { permissionService.getById(id) } returns permission.right()
+        coEvery { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) } returns Unit.right()
+        coEvery { entityQueryService.checkEntityExistence(any(), excludeDeleted = false) } returns Unit.right()
+        coEvery { permissionService.upsert(any()) } returns Unit.right()
+
+        webClient.patch()
+            .uri("$permissionUri/$id")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{"description":null}""")
+            .exchange()
+            .expectStatus().isNoContent
+
+        coVerify(exactly = 1) {
+            permissionService.upsert(match { it.title == title && it.description == null })
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["create", "write", "admin", "read"])
+    fun `create Permission should return 404 when the targeted entity does not exist`(
+        action: String
+    ) = runTest {
+        val payload = ClassPathResource("/ngsild/permission/permission_minimal.json").inputStream
+            .bufferedReader().use { it.readText().replace("\"read\"", "\"$action\"") }
+
+        coEvery { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) } returns Unit.right()
+        coEvery { entityQueryService.checkEntityExistence(any(), excludeDeleted = false) } returns
+            ResourceNotFoundException("").left()
+        coEvery { permissionService.create(any()) } returns Unit.right()
+
+        webClient.post()
+            .uri(permissionUri)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(payload)
+            .exchange()
+            .expectStatus().isNotFound
+
+        coVerify(exactly = 0) { permissionService.create(any()) }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["[]", """["read", null]""", "[1]", """["1"]""", """["unknown"]"""])
+    fun `create Permission should return 400 for an invalid action list`(action: String) = runTest {
+        val payload = ClassPathResource("/ngsild/permission/permission_minimal.json").inputStream
+            .bufferedReader().use { it.readText().replace("\"read\"", action) }
+
+        webClient.post()
+            .uri(permissionUri)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(payload)
+            .exchange()
+            .expectStatus().isBadRequest
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            """{"target":{"type":"Vehicle","scopes":["/fleet"]},"action":"read"}""",
+            """{"target":{"scopes":["/fleet"]},"action":"read","descripton":"Fleet access"}"""
+        ]
+    )
+    fun `create and update Permission should reject unknown fields`(payload: String) = runTest {
+        coEvery { permissionService.getById(id) } returns gimmeRawPermission(id = id).right()
+        coEvery { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) } returns Unit.right()
+        coEvery { permissionService.create(any()) } returns Unit.right()
+        coEvery { permissionService.upsert(any()) } returns Unit.right()
+
+        webClient.post()
+            .uri(permissionUri)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(payload)
+            .exchange()
+            .expectStatus().isBadRequest
+
+        webClient.patch()
+            .uri("$permissionUri/$id")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(payload)
+            .exchange()
+            .expectStatus().isBadRequest
+
+        coVerify(exactly = 0) {
+            permissionService.create(any())
+            permissionService.upsert(any())
+        }
     }
 
     @Test
@@ -639,12 +769,12 @@ class PermissionHandlerTests {
                     """
             )
 
-        coVerify(exactly = 2) { permissionService.hasPermissionOnTarget(any(), Action.ADMIN) }
+        coVerify(exactly = 2) { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) }
         coVerify {
             permissionService.upsert(
                 match {
                     it.id == permissionId &&
-                        it.action.value == parsedPermission["action"] &&
+                        it.action == setOf(Action.WRITE) &&
                         it.target.id.toString() == (parsedPermission["target"] as Map<String, Any>)["id"] &&
                         it.assigner == MOCK_USER_SUB
                 }
@@ -675,12 +805,12 @@ class PermissionHandlerTests {
             .exchange()
             .expectStatus().isNoContent
 
-        coVerify(exactly = 2) { permissionService.hasPermissionOnTarget(any(), Action.ADMIN) }
+        coVerify(exactly = 2) { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) }
         coVerify {
             permissionService.upsert(
                 match {
                     it.id == permissionId &&
-                        it.action.value == parsedPermission["action"] &&
+                        it.action == setOf(Action.WRITE) &&
                         it.target.id.toString() == (parsedPermission["target"] as Map<String, Any>)["id"] &&
                         it.assigner == MOCK_USER_SUB
                 }
@@ -715,7 +845,7 @@ class PermissionHandlerTests {
                 """.trimIndent()
             )
 
-        coVerify { permissionService.hasPermissionOnTarget(any(), Action.ADMIN) }
+        coVerify { permissionService.hasPermissionOnTarget(any(), Action.MANAGE_PERMISSION) }
     }
 
     @Test

@@ -2,9 +2,9 @@ name: "CLA Assistant"
 on:
   issue_comment:
     types: [created]
-  pull_request_target:
-    types: [opened,closed,synchronize]
-    
+  pull_request:
+    types: [opened, synchronize, closed]
+
 jobs:
   CLAssistant:
     runs-on: ubuntu-latest

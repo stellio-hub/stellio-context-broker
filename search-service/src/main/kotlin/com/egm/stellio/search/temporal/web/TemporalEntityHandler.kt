@@ -43,7 +43,6 @@ import com.egm.stellio.shared.util.checkNameIsNgsiLdSupported
 import com.egm.stellio.shared.util.extractPayloadAndContexts
 import com.egm.stellio.shared.util.getApplicableMediaType
 import com.egm.stellio.shared.util.getContextFromLinkHeaderOrDefault
-import com.egm.stellio.shared.util.missingPathErrorResponse
 import com.egm.stellio.shared.util.toUri
 import com.egm.stellio.shared.web.BaseHandler
 import org.springframework.http.HttpHeaders
@@ -133,10 +132,6 @@ class TemporalEntityHandler(
         { it.toErrorResponse() },
         { it }
     )
-
-    @PostMapping("/attrs")
-    fun handleMissingEntityIdOnAttributeAppend(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing entity id when trying to append attribute")
 
     /**
      * Partial implementation of TS 104 176 §8.2.3.1 - Query Temporal Evolution of Entities
@@ -323,15 +318,6 @@ class TemporalEntityHandler(
         { it }
     )
 
-    @PatchMapping(
-        "/attrs/{attrId}/{instanceId}",
-        "/attrs/{instanceId}",
-    )
-    fun handleMissingParametersOnModifyInstanceTemporal(): ResponseEntity<*> =
-        missingPathErrorResponse(
-            "Missing some parameter (entity id, attribute id, instance id) when trying to modify temporal entity"
-        )
-
     /**
      * Implements TS 104 176 §8.3.3.2 - Delete Temporal Representation of an Entity
      */
@@ -383,10 +369,6 @@ class TemporalEntityHandler(
         { it }
     )
 
-    @DeleteMapping("/attrs/{attrId}", "/{entityId}/attrs")
-    fun handleMissingEntityIdOrAttributeOnDeleteAttribute(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing entity id or attribute id when trying to delete an attribute temporal")
-
     /**
      * Implements TS 104 176 §8.6.3.2 - Delete Attribute instance from Temporal Representation of an Entity
      */
@@ -410,12 +392,6 @@ class TemporalEntityHandler(
         { it.toErrorResponse() },
         { it }
     )
-
-    @DeleteMapping("/attrs/{attrId}/{instanceId}")
-    fun handleMissingEntityIdOrAttrOnDeleteAttrInstance(): ResponseEntity<*> =
-        missingPathErrorResponse(
-            "Missing entity, attribute or instance id when trying to delete an attribute instance"
-        )
 
     private fun ExpandedAttributes.checkTemporalAttributeInstance(): Either<APIException, Unit> =
         this.values.all { expandedInstances ->

@@ -51,7 +51,6 @@ import com.egm.stellio.shared.util.BEEHIVE_TERM
 import com.egm.stellio.shared.util.ErrorMessages.Entity.attributeNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityOrAttrsNotFoundMessage
-import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.MISSING_ENTITY_ID_IN_PATH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.UNKNOWN_PATH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ORDER_BY_WITH_MATCHING_CSR_MESSAGE
@@ -83,7 +82,6 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -1816,27 +1814,6 @@ class EntityHandlerTests {
             .exchange()
             .expectStatus().isEqualTo(HttpStatus.METHOD_NOT_ALLOWED)
             .expectHeader().value(HttpHeaders.ALLOW) { assertAllowedMethods(it, "GET", "HEAD", "POST", "DELETE") }
-    }
-
-    @ParameterizedTest
-    @CsvSource(
-        "POST, /attrs",
-        "PATCH, /attrs",
-        "PATCH, /attrs/speed",
-        "DELETE, /attrs/speed",
-        "GET, /attrs/speed",
-        "PUT, /attrs/speed/value"
-    )
-    fun `attribute operations should return a 400 if entity id is not present in the path`(
-        method: String,
-        path: String
-    ) {
-        webClient.method(HttpMethod.valueOf(method))
-            .uri("/ngsi-ld/v1/entities/$path")
-            .bodyValue("{}")
-            .exchange()
-            .expectStatus().isBadRequest
-            .expectBody().jsonPath("$.title").isEqualTo(MISSING_ENTITY_ID_IN_PATH_MESSAGE)
     }
 
     @Test

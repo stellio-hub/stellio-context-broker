@@ -19,3 +19,14 @@ If you consume the internal entity events published by Stellio on the `cim.entit
 deletion is now propagated as a single `ATTRIBUTE_DELETE` event, with a new `deleteAll` member set to `true`, no
 `datasetId` and a `previousPayload` holding the list of the previous payloads of all the deleted instances. See
 [the internal event model](architecture.md#internal-event-model).
+
+## Empty identifiers in the request path
+
+A request whose path contains an empty segment, such as `/ngsi-ld/v1/entities//attrs` (empty entity id), is now
+rejected with a 400 `BadRequestData` error. Before, the empty segment could be merged and the request routed to
+another resource.
+
+An empty last segment targets the parent resource instead: for instance, `DELETE
+/ngsi-ld/v1/temporal/entities/{entityId}/attrs/` (empty attribute id) now answers 405, like `PUT` or `PATCH` on
+`/ngsi-ld/v1/entities/`. Every 405 response now carries an `Allow` header listing the supported methods, as specified
+in [ETSI TS 104 176 V1.1.1, clause 6.3.2](https://www.etsi.org/deliver/etsi_ts/104100_104199/104176/01.01.01_60/ts_104176v010101p.pdf).

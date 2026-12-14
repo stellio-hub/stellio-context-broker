@@ -1,6 +1,5 @@
 package com.egm.stellio.shared.util
 
-import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.queryparameter.PaginationQuery
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
 import org.springframework.http.HttpHeaders
@@ -8,10 +7,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.util.MultiValueMap
-
-fun missingPathErrorResponse(errorMessage: String): ResponseEntity<*> {
-    return BadRequestDataException(errorMessage).toErrorResponse()
-}
 
 fun buildQueryResponse(
     entities: Any,

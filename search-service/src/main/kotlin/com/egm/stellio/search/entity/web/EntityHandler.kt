@@ -48,7 +48,6 @@ import com.egm.stellio.shared.util.ConciseRepresentationUtils.normalizeEntityFra
 import com.egm.stellio.shared.util.ErrorMessages.Entity.ENTITY_ID_MISMATCH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Entity.attributeNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
-import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.MISSING_ENTITY_ID_IN_PATH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ORDER_BY_WITH_MATCHING_CSR_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidDateParameterMessage
@@ -70,7 +69,6 @@ import com.egm.stellio.shared.util.extractPayloadAndContexts
 import com.egm.stellio.shared.util.getApplicableMediaType
 import com.egm.stellio.shared.util.getContextFromLinkHeaderOrDefault
 import com.egm.stellio.shared.util.mapper
-import com.egm.stellio.shared.util.missingPathErrorResponse
 import com.egm.stellio.shared.util.parseAttrsParameter
 import com.egm.stellio.shared.util.parseTimeParameter
 import com.egm.stellio.shared.util.parseTypeSelection
@@ -486,13 +484,6 @@ class EntityHandler(
         { it.toErrorResponse() },
         { it }
     )
-
-    // An empty entity id inside the path (/entities//attrs) is collapsed to /entities/attrs, which would otherwise be
-    // routed as the entity "attrs" (405 or 404): answer 400 instead. An empty last segment (/entities/) is not
-    // handled: the path is then the parent resource, which answers 405 for an unsupported method (TS 104 176 §6.3).
-    @RequestMapping("/attrs", "/attrs/**")
-    fun handleMissingEntityId(): ResponseEntity<*> =
-        missingPathErrorResponse(MISSING_ENTITY_ID_IN_PATH_MESSAGE)
 
     /**
      * Implements TS 104 176 §7.4.3.2 - Update Entity Attributes

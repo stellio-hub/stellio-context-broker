@@ -1301,35 +1301,12 @@ class TemporalEntityHandlerTests : TemporalEntityHandlerTestCommon() {
     }
 
     @Test
-    fun `delete attribute temporal should return a 400 if entity id is missing`() {
-        webClient.delete()
-            .uri("/ngsi-ld/v1/temporal/entities//attrs/$TEMPERATURE_TERM")
-            .exchange()
-            .expectStatus().isBadRequest
-            .expectBody().json(
-                """
-                {
-                    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
-                    "title": "Missing entity id or attribute id when trying to delete an attribute temporal"
-                }
-                """.trimIndent()
-            )
-    }
-
-    @Test
-    fun `delete attribute temporal should return a 400 if attribute name is missing`() {
+    fun `delete attribute temporal should return a 405 if attribute name is missing`() {
         webClient.delete()
             .uri("/ngsi-ld/v1/temporal/entities/$entityUri/attrs/")
             .exchange()
-            .expectStatus().isBadRequest
-            .expectBody().json(
-                """
-                {
-                    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
-                    "title": "Missing entity id or attribute id when trying to delete an attribute temporal"
-                }
-                """.trimIndent()
-            )
+            .expectStatus().isEqualTo(HttpStatus.METHOD_NOT_ALLOWED)
+            .expectHeader().valueEquals(HttpHeaders.ALLOW, "POST")
     }
 
     @Test

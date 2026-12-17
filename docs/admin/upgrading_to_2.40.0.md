@@ -44,6 +44,11 @@ links in the `Link` header. See [Consume temporal data](../user/API_walkthrough.
 
 A `firstN` or `lastN` above `application.pagination.temporal-limit-max` returns `403 TooManyResults`.
 
+### Order of temporal instances with `lastN`
+
+With `lastN`, the instances of each attribute are now returned from the most recent to the oldest.
+They were previously returned in ascending order. There is no changes without lastN.
+
 ### Default temporal page size
 
 `application.pagination.temporal-limit-default` takes precedence over the legacy `application.pagination.temporal-limit`.

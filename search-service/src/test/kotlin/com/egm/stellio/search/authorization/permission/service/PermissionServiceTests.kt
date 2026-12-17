@@ -31,6 +31,7 @@ import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.BEEKEEPER_IRI
+import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToAddEntityTypesAndScopesMessage
 import com.egm.stellio.shared.util.ErrorMessages.Permission.permissionNotFoundMessage
 import com.egm.stellio.shared.util.GlobalRole.STELLIO_ADMIN
 import com.egm.stellio.shared.util.JsonLdUtils.expandAttributes
@@ -234,7 +235,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
         permissionService.checkHasPermissionOnEntity(entityId, Action.DELETE).shouldSucceedWith { assertTrue(it) }
         permissionService.checkHasPermissionOnEntity(entityId, Action.UPDATE).shouldSucceedWith { assertTrue(it) }
         permissionService.checkHasPermissionOnEntity(entityId, Action.READ).shouldSucceedWith { assertFalse(it) }
-        permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE_PERMISSION)
+        permissionService.hasPermissionOnTarget(permission.target, Action.ADMIN)
             .shouldFailWith { it is AccessDeniedException }
 
         permissionService.getPermissions(PermissionFilters(action = Action.DELETE, kind = PermissionKind.ASSIGNED))
@@ -242,13 +243,13 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     }
 
     @Test
-    fun `hasPermissionOnTarget should allow manage-permission grants within the matching type and scope`() = runTest {
+    fun `hasPermissionOnTarget should allow admin grants within the matching type and scope`() = runTest {
         val target = TargetAsset(types = listOf(BEEHIVE_IRI), scopes = listOf(beehiveScope))
-        val permission = gimmeRawPermission(target = target, action = Action.MANAGE_PERMISSION, assignee = USER_UUID)
+        val permission = gimmeRawPermission(target = target, action = Action.ADMIN, assignee = USER_UUID)
         permissionService.create(permission).shouldSucceed()
 
-        permissionService.hasPermissionOnTarget(target, Action.MANAGE_PERMISSION).shouldSucceed()
-        permissionService.hasPermissionOnTarget(target.copy(scopes = null), Action.MANAGE_PERMISSION)
+        permissionService.hasPermissionOnTarget(target, Action.ADMIN).shouldSucceed()
+        permissionService.hasPermissionOnTarget(target.copy(scopes = null), Action.ADMIN)
             .shouldFailWith { it is AccessDeniedException }
     }
 
@@ -286,7 +287,7 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     fun `createEntity should honor a grant for the requested ID`() = runTest {
         val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_with_scope.jsonld").shouldSucceedAndResult()
         val permission = gimmeRawPermission(target = TargetAsset(id = entity.id), assignee = USER_UUID)
-            .copy(action = setOf(Action.CREATE, Action.MANAGE_PERMISSION))
+            .copy(action = setOf(Action.CREATE, Action.ADMIN))
         permissionService.create(permission).shouldSucceed()
         permissionService.getPermissions()
             .shouldSucceedWith { assertEquals(listOf(permission.id), it.map(Permission::id)) }
@@ -392,8 +393,10 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
         val entityTarget = TargetAsset(id = entity.id)
         permissionService.create(gimmeRawPermission(target = entityTarget, assignee = USER_UUID, action = Action.ADMIN))
             .shouldSucceed()
+        val missingCreateMessage =
+            userNotAuthorizedToAddEntityTypesAndScopesMessage(entity.id, emptyList(), listOf(beehiveScope))
         entityService.mergeEntity(entity.id, scopeFragment, null)
-            .shouldFailWith { it is AccessDeniedException }
+            .shouldFailWith { it.message == missingCreateMessage }
 
         val scopeTarget = TargetAsset(scopes = listOf(beehiveScope))
         permissionService.create(gimmeRawPermission(target = scopeTarget, assignee = USER_UUID, action = Action.CREATE))

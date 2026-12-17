@@ -43,13 +43,11 @@ Permission no longer silently ignored invalid attribute names (in particular sen
 Previous entity provision operations only checked if the user had the right to update the previously existing entity.
 Now the new payload is also checked to make sure that a user don't create/modify an entity to a non permitted type or scope.
 
-When an operation changes the types or the scopes of an entity (replace entity, merge entity, append or update
-attributes, delete or permanently delete the scope, restore a deleted entity, and the corresponding batch operations),
-the user must now have the `admin` right on the entity, since the types and scopes decide which permissions apply to it.
+When an operation changes the types or the scopes of an entity,the user must now have the `admin` right on the entity,
+since the types and scopes decide which permissions apply to it.
 Each added scope also requires the `create` right through a permission covering the current types of the entity and
 the added scope (and conversely for each added type). A permission targeting the entity id is not enough for this.
 The `update` (or `write`) right is still enough for operations that leave the types and scopes unchanged.
-Requests not complying with this rule are rejected with a 403 (Forbidden) error, without any modification.
 
  #### Specific access policy
-When creating an entity with a [specific access policy](../user/authentication_and_authorization.md#specific-access-policy) you need to have the `manage-permission` right on this entity.
+When creating an entity with a [specific access policy](../user/authentication_and_authorization.md#specific-access-policy) you need to have the `admin` right on this entity.

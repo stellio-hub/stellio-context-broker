@@ -24,7 +24,7 @@ interface AuthorizationService {
         newScopes: List<Scope>?
     ): Either<APIException, Unit>
     suspend fun userCanDeleteEntity(entityId: URI): Either<APIException, Unit>
-    suspend fun userCanManageEntity(entityId: URI): Either<APIException, Unit>
+    suspend fun userCanSetSpecificAccessPolicy(entityId: URI): Either<APIException, Unit>
 
     suspend fun createEntityOwnerRight(entityId: URI): Either<APIException, Unit>
     suspend fun createEntitiesOwnerRights(entitiesId: List<URI>): Either<APIException, Unit>

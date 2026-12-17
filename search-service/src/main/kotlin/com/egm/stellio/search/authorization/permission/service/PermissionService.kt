@@ -24,6 +24,7 @@ import com.egm.stellio.shared.config.ApplicationProperties
 import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.AccessDeniedException
 import com.egm.stellio.shared.model.AlreadyExistsException
+import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.model.Scope
@@ -351,17 +352,28 @@ class PermissionService(
     }
 
     internal suspend fun hasCreateGrant(claims: Claims, entity: NgsiLdEntity): Either<APIException, Boolean> =
+        hasPermissionOnEntityState(claims, entity.id, entity.types, entity.scopes, Action.CREATE)
+
+    // checks the permissions against the given types and scopes instead of the stored ones;
+    // with a null entityId, permissions targeting an entity id are ignored
+    internal suspend fun hasPermissionOnEntityState(
+        claims: Claims,
+        entityId: URI?,
+        types: List<ExpandedTerm>,
+        scopes: List<Scope>?,
+        action: Action
+    ): Either<APIException, Boolean> =
         permissionQueryForEntity(
             claims,
-            entity.id,
-            Action.CREATE,
+            entityId,
+            action,
             "SELECT CAST(:types AS text[]) AS types, CAST(:scopes AS text[]) AS scopes"
         )
-            .bind("types", entity.types.toTypedArray())
-            .bind("scopes", entity.scopes.orEmpty().ifEmpty { listOf("@none") }.toTypedArray())
+            .bind("types", types.toTypedArray())
+            .bind("scopes", scopes.orEmpty().ifEmpty { listOf("@none") }.toTypedArray())
             .oneToResult { it["count"] as Long >= 1L }
 
-    private suspend fun hasPermissionOnEntity(
+    internal suspend fun hasPermissionOnEntity(
         claims: Claims,
         entityId: URI,
         action: Action
@@ -374,7 +386,7 @@ class PermissionService(
 
     private fun permissionQueryForEntity(
         claims: Claims,
-        entityId: URI,
+        entityId: URI?,
         action: Action,
         entitySource: String
     ): DatabaseClient.GenericExecuteSpec = databaseClient
@@ -385,7 +397,7 @@ class PermissionService(
                 LEFT JOIN ($entitySource) AS entity ON TRUE
                 WHERE ${buildIsAssigneeFilter(claims)}
                 AND (
-                    target_id = :entity_id
+                    ${if (entityId != null) "target_id = :entity_id" else "FALSE"}
                     OR (
                         permission.target_id is null 
                         AND
@@ -400,7 +412,7 @@ class PermissionService(
                 AND action && :actions
             """.trimIndent()
         )
-        .bind("entity_id", entityId)
+        .let { spec -> entityId?.let { spec.bind("entity_id", it) } ?: spec }
         .bind("actions", action.includedIn().map { it.value }.toTypedArray())
 
     fun buildAsRightOnEntityFilter(
@@ -444,7 +456,6 @@ class PermissionService(
         else Unit.right()
     }
 
-    // TODO check this change
     private suspend fun subjectsHavePermissionsOnTarget(
         claims: Claims,
         target: TargetAsset,

@@ -29,6 +29,12 @@ object ErrorMessages {
             if (entityId != null) "User is not authorized to modify entity $entityId"
             else "User is not authorized to modify entity"
 
+        fun userNotAuthorizedToAdminEntityMessage(entityId: URI) =
+            "User is not authorized to modify the types or scopes of entity $entityId"
+
+        fun userNotAuthorizedToSetEntityTypesAndScopesMessage(entityId: URI) =
+            "User is not authorized to give the requested types or scopes to entity $entityId"
+
         fun userNotAuthorizedToDeleteEntityMessage(entityId: URI) =
             "User is not authorized to delete entity $entityId"
 
@@ -344,7 +350,7 @@ object ErrorMessages {
         fun unauthorizedTargetMessage(target: String) = "User is not authorized to administer target: $target"
         fun unauthorizedRetrieveMessage(permissionId: URI) = "User is not authorized to read permission $permissionId"
 
-        const val GLOBAL_POLICY_RESTRICTION_MESSAGE = "Only read and write are accepted as global policy"
+        const val GLOBAL_POLICY_RESTRICTION_MESSAGE = "Only read, write and update are accepted as global policy"
         const val PERMISSION_ACTIONS_REQUIRED_MESSAGE = "Permission must contain at least one action"
         const val ALL_TYPES_NOT_ALONE_MESSAGE = "The '*' type cannot be combined with other types"
         const val OWN_PERMISSION_CREATE_UPDATE_PROHIBITED_MESSAGE =

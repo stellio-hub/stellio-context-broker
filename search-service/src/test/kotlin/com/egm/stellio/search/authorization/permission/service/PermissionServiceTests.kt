@@ -33,6 +33,7 @@ import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.BEEKEEPER_IRI
 import com.egm.stellio.shared.util.ErrorMessages.Permission.permissionNotFoundMessage
 import com.egm.stellio.shared.util.GlobalRole.STELLIO_ADMIN
+import com.egm.stellio.shared.util.JsonLdUtils.expandAttributes
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.loadAndExpandDeletedEntity
 import com.egm.stellio.shared.util.loadAndPrepareSampleData
@@ -324,25 +325,98 @@ class PermissionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     @WithMockCustomUser(sub = USER_UUID, name = "Mock User")
-    fun `createEntity should require update on the stored entity when restoring`() = runTest {
+    fun `createEntity should require admin on the stored entity and on the added type when restoring`() = runTest {
         val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_with_scope.jsonld").shouldSucceedAndResult()
         entityService.createEntityPayload(entity, expandedEntity, ngsiLdDateTime()).shouldSucceed()
         entityService.deleteEntityPayload(entity.id, ngsiLdDateTime(), loadAndExpandDeletedEntity(entity.id))
             .shouldSucceed()
 
         val replacementTarget = TargetAsset(types = listOf(BEEKEEPER_IRI))
-        val createGrant = gimmeRawPermission(target = replacementTarget, assignee = USER_UUID, action = Action.CREATE)
-        permissionService.create(createGrant).shouldSucceed()
+        val adminGrant = gimmeRawPermission(target = replacementTarget, assignee = USER_UUID, action = Action.ADMIN)
+        permissionService.create(adminGrant).shouldSucceed()
         val expandedReplacement = ExpandedEntity(expandedEntity.members + (JSONLD_TYPE_KW to listOf(BEEKEEPER_IRI)))
         val replacement = expandedReplacement.toNgsiLdEntity().shouldSucceedAndResult()
         entityService.createEntity(replacement, expandedReplacement).shouldFailWith { it is AccessDeniedException }
 
         val storedTarget = TargetAsset(types = entity.types)
-        val updateGrant = gimmeRawPermission(target = storedTarget, assignee = USER_UUID, action = Action.UPDATE)
-        permissionService.create(updateGrant).shouldSucceed()
+        val storedGrant = gimmeRawPermission(target = storedTarget, assignee = USER_UUID, action = Action.UPDATE)
+        permissionService.create(storedGrant).shouldSucceed()
+        entityService.createEntity(replacement, expandedReplacement).shouldFailWith { it is AccessDeniedException }
+
+        permissionService.upsert(storedGrant.copy(action = setOf(Action.ADMIN))).shouldSucceed()
         entityService.createEntity(replacement, expandedReplacement).shouldSucceed()
         permissionService.getPermissions(PermissionFilters(action = Action.OWN, kind = PermissionKind.ASSIGNED))
             .shouldSucceedWith { assertEquals(TargetAsset(scopes = listOf(beehiveScope)), it.single().target) }
+    }
+
+    @Test
+    @WithMockCustomUser(sub = USER_UUID, name = "Mock User")
+    fun `replaceEntity should require admin on the entity and on the added type to change its types`() = runTest {
+        val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_with_scope.jsonld").shouldSucceedAndResult()
+        val target = TargetAsset(types = entity.types, scopes = entity.scopes)
+        val updateGrant = gimmeRawPermission(target = target, assignee = USER_UUID, action = Action.UPDATE)
+        permissionService.create(updateGrant).shouldSucceed()
+        entityService.createEntityPayload(entity, expandedEntity, ngsiLdDateTime()).shouldSucceed()
+
+        val expandedReplacement = ExpandedEntity(expandedEntity.members + (JSONLD_TYPE_KW to listOf(BEEKEEPER_IRI)))
+        val replacement = expandedReplacement.toNgsiLdEntity().shouldSucceedAndResult()
+        entityService.replaceEntity(entity.id, replacement, expandedReplacement)
+            .shouldFailWith { it is AccessDeniedException }
+        entityService.replaceEntity(entity.id, entity, expandedEntity).shouldSucceed()
+
+        permissionService.upsert(updateGrant.copy(action = setOf(Action.ADMIN))).shouldSucceed()
+        entityService.replaceEntity(entity.id, replacement, expandedReplacement)
+            .shouldFailWith { it is AccessDeniedException }
+
+        val addedTypeTarget = TargetAsset(types = replacement.types)
+        val adminGrant = gimmeRawPermission(target = addedTypeTarget, assignee = USER_UUID, action = Action.ADMIN)
+        permissionService.create(adminGrant).shouldSucceed()
+        entityService.replaceEntity(entity.id, replacement, expandedReplacement).shouldSucceed()
+    }
+
+    @Test
+    @WithMockCustomUser(sub = USER_UUID, name = "Mock User")
+    fun `mergeEntity should require admin on the entity and create on the added scope to add a scope`() = runTest {
+        val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_minimal.jsonld").shouldSucceedAndResult()
+        val target = TargetAsset(types = entity.types)
+        val updateGrant = gimmeRawPermission(target = target, assignee = USER_UUID, action = Action.UPDATE)
+        permissionService.create(updateGrant).shouldSucceed()
+        entityService.createEntityPayload(entity, expandedEntity, ngsiLdDateTime()).shouldSucceed()
+
+        val scopeFragment = expandAttributes("""{ "scope": "$beehiveScope" }""", APIC_COMPOUND_CONTEXTS)
+        entityService.mergeEntity(entity.id, scopeFragment, null)
+            .shouldFailWith { it is AccessDeniedException }
+        val sameTypeFragment = expandAttributes("""{ "type": "BeeHive" }""", APIC_COMPOUND_CONTEXTS)
+        entityService.mergeEntity(entity.id, sameTypeFragment, null).shouldSucceed()
+
+        val entityTarget = TargetAsset(id = entity.id)
+        permissionService.create(gimmeRawPermission(target = entityTarget, assignee = USER_UUID, action = Action.ADMIN))
+            .shouldSucceed()
+        entityService.mergeEntity(entity.id, scopeFragment, null)
+            .shouldFailWith { it is AccessDeniedException }
+
+        val scopeTarget = TargetAsset(scopes = listOf(beehiveScope))
+        permissionService.create(gimmeRawPermission(target = scopeTarget, assignee = USER_UUID, action = Action.CREATE))
+            .shouldSucceed()
+        entityService.mergeEntity(entity.id, scopeFragment, null).shouldSucceed()
+    }
+
+    @Test
+    @WithMockCustomUser(sub = USER_UUID, name = "Mock User")
+    fun `createEntity should require admin to restore a deleted entity with a new scope`() = runTest {
+        val (expandedEntity, entity) = loadAndPrepareSampleData("beehive_minimal.jsonld").shouldSucceedAndResult()
+        val (expandedWithScope, entityWithScope) =
+            loadAndPrepareSampleData("beehive_with_scope.jsonld").shouldSucceedAndResult()
+        entityService.createEntityPayload(entity, expandedEntity, ngsiLdDateTime()).shouldSucceed()
+        val entityTarget = TargetAsset(id = entity.id)
+        permissionService.create(gimmeRawPermission(target = entityTarget, assignee = USER_UUID, action = Action.WRITE))
+            .shouldSucceed()
+        entityService.deleteEntityPayload(entity.id, ngsiLdDateTime(), loadAndExpandDeletedEntity(entity.id))
+            .shouldSucceed()
+
+        entityService.createEntity(entityWithScope, expandedWithScope)
+            .shouldFailWith { it is AccessDeniedException }
+        entityService.createEntity(entity, expandedEntity).shouldSucceed()
     }
 
     @Test

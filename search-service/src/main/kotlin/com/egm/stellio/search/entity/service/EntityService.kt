@@ -1,7 +1,6 @@
 package com.egm.stellio.search.entity.service
 
 import arrow.core.Either
-import arrow.core.getOrElse
 import arrow.core.left
 import arrow.core.raise.either
 import arrow.core.raise.ensure
@@ -60,6 +59,7 @@ import com.egm.stellio.shared.model.NGSILD_OBSERVED_AT_IRI
 import com.egm.stellio.shared.model.NGSILD_SCOPE_IRI
 import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.ResourceNotFoundException
+import com.egm.stellio.shared.model.Scope
 import com.egm.stellio.shared.model.areTypesInSelection
 import com.egm.stellio.shared.model.flattenOnAttributeAndDatasetId
 import com.egm.stellio.shared.model.toAPIException
@@ -107,15 +107,15 @@ class EntityService(
         either<APIException, Unit> {
             val sub = getSubFromSecurityContext()
 
-            val (neverExisted, markedDeleted) = entityQueryService.isMarkedAsDeleted(ngsiLdEntity.id).let {
-                it.isLeft() to it.getOrElse { false }
-            }
+            val storedEntity = entityQueryService.retrieve(ngsiLdEntity.id, excludeDeleted = false).getOrNull()
+            val neverExisted = storedEntity == null
             authorizationService.userCanCreateEntity(ngsiLdEntity).bind()
             when {
-                markedDeleted -> {
-                    authorizationService.userCanUpdateEntity(ngsiLdEntity.id).bind()
-                }
-                !neverExisted -> raise(AlreadyExistsException(entityAlreadyExistsMessage(ngsiLdEntity.id)))
+                storedEntity == null -> Unit
+                storedEntity.deletedAt != null ->
+                    authorizationService.userCanModifyEntity(storedEntity, ngsiLdEntity.types, ngsiLdEntity.scopes)
+                        .bind()
+                else -> raise(AlreadyExistsException(entityAlreadyExistsMessage(ngsiLdEntity.id)))
             }
 
             val createdAt = ngsiLdDateTime()
@@ -197,16 +197,17 @@ class EntityService(
         expandedAttributes: ExpandedAttributes,
         observedAt: ZonedDateTime?
     ): Either<APIException, UpdateResult> = either {
-        entityQueryService.checkEntityExistence(entityId).bind()
-        authorizationService.userCanUpdateEntity(entityId).bind()
-
-        val mergedAt = ngsiLdDateTime()
-        val originalEntity = entityQueryService.retrieve(entityId).bind().toExpandedEntity()
+        val currentEntity = entityQueryService.retrieve(entityId).bind()
         val (coreAttrs, otherAttrs) =
             expandedAttributes.toList()
                 // remove @id if it is present (optional as per TS 104 175 §5.4.1)
                 .filter { it.first != JSONLD_ID_KW }
                 .partition { EXPANDED_ENTITY_SPECIFIC_MEMBERS.contains(it.first) }
+        val (newTypes, newScopes) = currentEntity.typesAndScopesAfter(coreAttrs, MERGE_ENTITY)
+        authorizationService.userCanModifyEntity(currentEntity, newTypes, newScopes).bind()
+
+        val mergedAt = ngsiLdDateTime()
+        val originalEntity = currentEntity.toExpandedEntity()
         logger.debug("Merging entity {}", entityId)
 
         val coreOperationResult = updateCoreAttributes(entityId, coreAttrs, mergedAt, MERGE_ENTITY).bind()
@@ -230,15 +231,14 @@ class EntityService(
         ngsiLdEntity: NgsiLdEntity,
         expandedEntity: ExpandedEntity
     ): Either<APIException, UpdateResult> = either {
-        entityQueryService.checkEntityExistence(entityId).bind()
-        authorizationService.userCanUpdateEntity(entityId).bind()
+        val currentEntity = entityQueryService.retrieve(entityId).bind()
+        authorizationService.userCanModifyEntity(currentEntity, ngsiLdEntity.types, ngsiLdEntity.scopes).bind()
 
         logger.debug("Replacing entity {}", ngsiLdEntity.id)
 
         val replacedAt = ngsiLdDateTime()
-        val originalEntity = entityQueryService.retrieve(entityId).bind().toExpandedEntity()
-        val currentEntityAttributes = entityQueryService.retrieve(entityId).bind()
-            .toExpandedEntity()
+        val originalEntity = currentEntity.toExpandedEntity()
+        val currentEntityAttributes = originalEntity
             .getAttributes()
             .flattenOnAttributeAndDatasetId()
         val newEntityAttributes = expandedEntity
@@ -404,17 +404,17 @@ class EntityService(
         expandedAttributes: ExpandedAttributes,
         disallowOverwrite: Boolean
     ): Either<APIException, UpdateResult> = either {
-        entityQueryService.checkEntityExistence(entityId).bind()
-        authorizationService.userCanUpdateEntity(entityId).bind()
-
-        val createdAt = ngsiLdDateTime()
-        val originalEntity = entityQueryService.retrieve(entityId).bind().toExpandedEntity()
+        val currentEntity = entityQueryService.retrieve(entityId).bind()
         val (coreAttrs, otherAttrs) =
             expandedAttributes.toList().partition { EXPANDED_ENTITY_SPECIFIC_MEMBERS.contains(it.first) }
-
         val operationType =
             if (disallowOverwrite) APPEND_ATTRIBUTES
             else APPEND_ATTRIBUTES_OVERWRITE_ALLOWED
+        val (newTypes, newScopes) = currentEntity.typesAndScopesAfter(coreAttrs, operationType)
+        authorizationService.userCanModifyEntity(currentEntity, newTypes, newScopes).bind()
+
+        val createdAt = ngsiLdDateTime()
+        val originalEntity = currentEntity.toExpandedEntity()
         val coreOperationResult = updateCoreAttributes(entityId, coreAttrs, createdAt, operationType).bind()
         val attrsOperationResult = entityAttributeService.appendAttributes(
             entityId,
@@ -435,14 +435,14 @@ class EntityService(
         entityId: URI,
         expandedAttributes: ExpandedAttributes
     ): Either<APIException, UpdateResult> = either {
-        entityQueryService.checkEntityExistence(entityId).bind()
-        authorizationService.userCanUpdateEntity(entityId).bind()
-
-        val createdAt = ngsiLdDateTime()
-        val originalEntity = entityQueryService.retrieve(entityId).bind().toExpandedEntity()
+        val currentEntity = entityQueryService.retrieve(entityId).bind()
         val (coreAttrs, otherAttrs) =
             expandedAttributes.toList().partition { EXPANDED_ENTITY_SPECIFIC_MEMBERS.contains(it.first) }
+        val (newTypes, newScopes) = currentEntity.typesAndScopesAfter(coreAttrs, UPDATE_ATTRIBUTES)
+        authorizationService.userCanModifyEntity(currentEntity, newTypes, newScopes).bind()
 
+        val createdAt = ngsiLdDateTime()
+        val originalEntity = currentEntity.toExpandedEntity()
         val coreOperationResult = updateCoreAttributes(entityId, coreAttrs, createdAt, UPDATE_ATTRIBUTES).bind()
         val attrsOperationResult = entityAttributeService.updateAttributes(
             entityId,
@@ -742,10 +742,14 @@ class EntityService(
         inTransientPurge: Boolean = false
     ): Either<APIException, Unit> = either {
         val sub = getSubFromSecurityContext()
-        if (!inTransientPurge)
+        val isScope = attributeName == NGSILD_SCOPE_IRI
+        if (!inTransientPurge && !isScope)
             authorizationService.userCanUpdateEntity(entityId).bind()
 
-        val originalEntity = entityQueryService.retrieve(entityId).bind().toExpandedEntity()
+        val currentEntity = entityQueryService.retrieve(entityId).bind()
+        if (!inTransientPurge && isScope)
+            authorizationService.userCanModifyEntity(currentEntity, currentEntity.types, null).bind()
+        val originalEntity = currentEntity.toExpandedEntity()
 
         val deletedAt = ngsiLdDateTime()
         val deleteAttributeResults = if (attributeName == NGSILD_SCOPE_IRI) {
@@ -876,7 +880,13 @@ class EntityService(
         datasetId: URI?,
         deleteAll: Boolean = false
     ): Either<APIException, Unit> = either {
-        authorizationService.userCanDeleteEntity(entityId).bind()
+        val isScopeRemoval = attributeName == NGSILD_SCOPE_IRI &&
+            !entityQueryService.retrieve(entityId, false).bind().scopes.isNullOrEmpty()
+        // admin implies delete; removing a scope requires it, see EnabledAuthorizationService.userCanModifyEntity
+        if (isScopeRemoval)
+            authorizationService.userCanAdminEntity(entityId).bind()
+        else
+            authorizationService.userCanDeleteEntity(entityId).bind()
         val modifiedAt = ngsiLdDateTime()
 
         if (attributeName == NGSILD_SCOPE_IRI) {
@@ -1041,4 +1051,18 @@ class EntityService(
 
     private fun notFoundIfNoRowsUpdated(rowsUpdated: Long): Either<APIException, Unit> =
         if (rowsUpdated == 0L) ResourceNotFoundException(OPERATION_NO_RESULT_MESSAGE).left() else Unit.right()
+}
+
+// mirrors how updateTypes and ScopeService.update apply the core attributes to the entity
+private fun Entity.typesAndScopesAfter(
+    coreAttrs: List<Pair<ExpandedTerm, ExpandedAttributeInstances>>,
+    operationType: OperationType
+): Pair<List<ExpandedTerm>, List<Scope>?> {
+    val newTypes = coreAttrs.firstOrNull { it.first == JSONLD_TYPE_KW }
+        ?.let { types.union(it.second as List<ExpandedTerm>).toList() }
+        ?: types
+    val newScopes = coreAttrs.firstOrNull { it.first == NGSILD_SCOPE_IRI }
+        ?.let { ScopeService.computeUpdatedScopes(scopes, it.second, operationType) }
+        ?: scopes
+    return newTypes to newScopes
 }

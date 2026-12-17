@@ -81,6 +81,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -127,6 +128,11 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             .bind("entity_id", entityId)
             .bind("expires_at", expiresAt)
             .execute()
+    }
+
+    @BeforeEach
+    fun allowEntityModifications() {
+        coEvery { authorizationService.userCanModifyEntity(any(), any(), any()) } returns Unit.right()
     }
 
     @AfterEach
@@ -259,7 +265,6 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
         coEvery {
             entityAttributeService.deleteAttributes(any(), any())
         } returns emptyList<SucceededAttributeOperationResult>().right()
-        coEvery { authorizationService.userCanUpdateEntity(entity01Uri) } returns Unit.right()
         coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.createAttributes(any(), any(), any(), any())
@@ -291,7 +296,6 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
         coEvery {
             entityAttributeService.deleteAttributes(any(), any())
         } returns emptyList<SucceededAttributeOperationResult>().right()
-        coEvery { authorizationService.userCanUpdateEntity(entity01Uri) } returns Unit.right()
         coEvery { authorizationService.userCanCreateEntity(any()) } returns AccessDeniedException("Unauthorized").left()
 
         val (expandedEntity, ngsiLdEntity) =
@@ -377,7 +381,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
         coVerify {
             authorizationService.userCanCreateEntity(ngsiLdEntity)
-            authorizationService.userCanUpdateEntity(beehiveTestCId)
+            authorizationService.userCanModifyEntity(match { it.entityId == beehiveTestCId }, any(), any())
             entityAttributeService.createAttributes(
                 any(),
                 any(),
@@ -536,7 +540,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             }
 
         coVerify {
-            authorizationService.userCanUpdateEntity(beehiveTestCId)
+            authorizationService.userCanModifyEntity(match { it.entityId == beehiveTestCId }, any(), any())
             entityAttributeService.deleteAttribute(beehiveTestCId, NAME_IRI, null, false, any())
             entityAttributeService.appendAttributes(
                 beehiveTestCId,

@@ -5,6 +5,7 @@ import arrow.core.Either.Left
 import arrow.core.Either.Right
 import arrow.core.raise.either
 import com.egm.stellio.search.authorization.permission.service.AuthorizationService
+import com.egm.stellio.search.entity.model.Entity
 import com.egm.stellio.search.entity.service.EntityQueryService
 import com.egm.stellio.search.entity.service.EntityService
 import com.egm.stellio.shared.model.APIException
@@ -38,7 +39,7 @@ class TemporalService(
         entityId: URI,
         jsonLdTemporalEntity: ExpandedEntity
     ): Either<APIException, CreateOrUpdateResult> = either {
-        entityQueryService.isMarkedAsDeleted(entityId).let {
+        entityQueryService.retrieve(entityId, excludeDeleted = false).let {
             when (it) {
                 is Left -> {
                     createTemporalEntity(
@@ -50,10 +51,9 @@ class TemporalService(
                 }
                 is Right -> {
                     upsertTemporalEntity(
-                        entityId,
+                        it.value,
                         jsonLdTemporalEntity,
-                        jsonLdTemporalEntity.getAttributes().sorted(),
-                        it.value
+                        jsonLdTemporalEntity.getAttributes().sorted()
                     ).bind()
                     CreateOrUpdateResult.UPSERTED
                 }
@@ -75,20 +75,21 @@ class TemporalService(
     }
 
     internal suspend fun upsertTemporalEntity(
-        entityId: URI,
+        storedEntity: Entity,
         jsonLdTemporalEntity: ExpandedEntity,
-        sortedJsonLdInstances: ExpandedAttributes,
-        isDeleted: Boolean
+        sortedJsonLdInstances: ExpandedAttributes
     ): Either<APIException, Unit> = either {
-        authorizationService.userCanUpdateEntity(entityId).bind()
-        if (isDeleted) {
+        if (storedEntity.deletedAt != null) {
             val (expandedEntity, ngsiLdEntity) =
                 parseExpandedInstances(sortedJsonLdInstances, jsonLdTemporalEntity).bind()
+            authorizationService.userCanModifyEntity(storedEntity, ngsiLdEntity.types, ngsiLdEntity.scopes).bind()
             authorizationService.userCanCreateEntity(ngsiLdEntity).bind()
             entityService.createEntityPayload(ngsiLdEntity, expandedEntity, ngsiLdDateTime()).bind()
+        } else {
+            authorizationService.userCanUpdateEntity(storedEntity.entityId).bind()
         }
         entityService.upsertAttributes(
-            entityId,
+            storedEntity.entityId,
             sortedJsonLdInstances
         ).bind()
     }

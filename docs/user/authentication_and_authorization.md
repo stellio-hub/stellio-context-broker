@@ -93,14 +93,20 @@ The following properties are used:
 - `action`: Action or Action[], The supported actions are:
     - `read` for retrieving and querying entities and their temporal representations
     - `create` for creating entities, including their initial attributes
-    - `update` for modifying entities, including adding, changing, or removing their attributes or temporal instances
+    - `update` for modifying entities, including adding, changing, or removing their attributes (do not apply to scope and type)
     - `delete` for deleting entities, or for deleting temporal instances of attributes.
-    - `manage-permission` for creating, editing, and deleting permissions on the target
     - `write` grants `read`, `update` and `create`.
-    - `admin` grants `write`, `delete`, and `manage-permission`
+    - `admin` grants `write` and `delete`, the right to manage the permissions on the target and the right to modify the
+      types and scopes of entities
     - `own` grants the same access as `admin` .
 
-Restoring a deleted entity requires `update` access to the stored entity and `create` access to the proposed replacement.
+Restoring a deleted entity requires `create` access to the proposed replacement, and `update` access to the stored
+entity (`admin` if the replacement changes its types or scopes, as described below).
+
+Modifying the types or the scopes of an entity requires `admin` access to the entity,
+since it changes which permissions apply to it.
+Each added scope also requires `create` access through a permission covering the current types of the entity and the
+added scope (and conversely for each added type). A permission targeting the entity id is not enough for this.
 
 A permission targeting types and scopes gives the right to entities having a matching type **AND** a matching scope 
 
@@ -111,17 +117,14 @@ For example, managing type `A` and type `B` through separate permissions does no
 An owner permission is created when a scope or entity is created for the first time.
 This permission gives the same right as an admin permission, except you cannot add, modify or delete "own" permissions.
 
-[//]: # (todo discuss and implment replacement -in another PR-)
-
-
 #### Permission provision
 
-To create, update, or delete a permission, the subject must have the `manage-permission` action on its target.
+To create, update, or delete a permission, the subject must have the `admin` action on its target.
 
 ##### Special business rules
 
 - Modifying or creating a permission with the "own" action is forbidden
-- Combining the "manage-permission" action with the special "any authenticated" assignee (`urn:ngsi-ld:Subject:authenticated`) is forbidden
+- Combining the "admin" action with the special "any authenticated" assignee (`urn:ngsi-ld:Subject:authenticated`) is forbidden
 - Combining a non "read" action with the special "public" assignee (`urn:ngsi-ld:Subject:public`) is forbidden
 - Creating a permission with the same assignee, actions, and target as an existing permission is considered redundant
 and results in a 303 (See Other) response

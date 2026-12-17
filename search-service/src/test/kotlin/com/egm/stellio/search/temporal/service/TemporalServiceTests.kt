@@ -5,9 +5,11 @@ import arrow.core.right
 import com.egm.stellio.search.authorization.permission.service.AuthorizationService
 import com.egm.stellio.search.entity.service.EntityQueryService
 import com.egm.stellio.search.entity.service.EntityService
+import com.egm.stellio.search.support.gimmeEntityPayload
 import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.loadAndExpandSampleData
+import com.egm.stellio.shared.util.ngsiLdDateTime
 import com.egm.stellio.shared.util.shouldSucceed
 import com.egm.stellio.shared.util.toUri
 import com.ninjasquad.springmockk.MockkBean
@@ -46,7 +48,7 @@ class TemporalServiceTests {
     @Test
     fun `createOrUpdateTemporalEntity should create a temporal entity when it does not exist yet`() = runTest {
         coEvery {
-            entityQueryService.isMarkedAsDeleted(entityUri)
+            entityQueryService.retrieve(entityUri, false)
         } returns ResourceNotFoundException("Entity does not exist").left()
         coEvery { entityService.createEntity(any(), any()) } returns Unit.right()
         coEvery { entityService.upsertAttributes(any(), any()) } returns Unit.right()
@@ -58,9 +60,10 @@ class TemporalServiceTests {
 
     @Test
     fun `createOrUpdateTemporalEntity should create a temporal entity when it exists but is deleted`() = runTest {
-        coEvery { authorizationService.userCanUpdateEntity(entityUri) } returns Unit.right()
+        val deletedEntity = gimmeEntityPayload(entityUri).copy(deletedAt = ngsiLdDateTime())
+        coEvery { authorizationService.userCanModifyEntity(any(), any(), any()) } returns Unit.right()
         coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
-        coEvery { entityQueryService.isMarkedAsDeleted(entityUri) } returns true.right()
+        coEvery { entityQueryService.retrieve(entityUri, false) } returns deletedEntity.right()
         coEvery { entityService.createEntityPayload(any(), any(), any()) } returns Unit.right()
         coEvery { entityService.upsertAttributes(any(), any()) } returns Unit.right()
 
@@ -69,7 +72,7 @@ class TemporalServiceTests {
         temporalService.createOrUpdateTemporalEntity(entityUri, expandedEntity).shouldSucceed()
 
         coVerifyOrder {
-            authorizationService.userCanUpdateEntity(entityUri)
+            authorizationService.userCanModifyEntity(deletedEntity, any(), any())
             authorizationService.userCanCreateEntity(any())
             entityService.createEntityPayload(any(), any(), any())
         }
@@ -78,7 +81,7 @@ class TemporalServiceTests {
     @Test
     fun `createOrUpdateTemporalEntity should upsert a temporal entity when it exists and is not deleted`() = runTest {
         coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
-        coEvery { entityQueryService.isMarkedAsDeleted(entityUri) } returns false.right()
+        coEvery { entityQueryService.retrieve(entityUri, false) } returns gimmeEntityPayload(entityUri).right()
         coEvery { entityService.upsertAttributes(any(), any()) } returns Unit.right()
 
         val expandedEntity = loadAndExpandSampleData("temporal/beehive_create_temporal_entity.jsonld")

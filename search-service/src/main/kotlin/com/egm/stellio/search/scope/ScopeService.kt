@@ -285,6 +285,27 @@ class ScopeService(
         operationResult
     }
 
+    companion object {
+        /**
+         * Computes the scopes an entity will have after an update, following the same rules as the update function
+         */
+        fun computeUpdatedScopes(
+            currentScopes: List<Scope>?,
+            expandedAttributeInstances: ExpandedAttributeInstances,
+            operationType: OperationType
+        ): List<Scope>? {
+            val scopes = mapOf(NGSILD_SCOPE_IRI to expandedAttributeInstances).getScopes()!!.distinct()
+            return when (operationType) {
+                OperationType.UPDATE_ATTRIBUTES -> currentScopes?.let { scopes }
+                OperationType.APPEND_ATTRIBUTES_OVERWRITE_ALLOWED,
+                OperationType.MERGE_ENTITY_OVERWRITE_ALLOWED -> scopes
+                OperationType.APPEND_ATTRIBUTES, OperationType.MERGE_ENTITY ->
+                    currentScopes.orEmpty().union(scopes).toList()
+                else -> currentScopes
+            }
+        }
+    }
+
     @Transactional
     internal suspend fun performReplace(
         entityId: URI,

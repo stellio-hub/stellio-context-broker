@@ -18,19 +18,38 @@ import java.net.URI
 object ErrorMessages {
     object Authorization {
         fun userNotAuthorizedToCreateEntityMessage(entityId: URI? = null) =
-            if (entityId != null) "User is not authorized to create entity $entityId"
-            else "User is not authorized to create entity"
+            "User is not authorized to create entity${entityId?.let { " $it" }.orEmpty()}: " +
+                "the 'create' right is required on its types and scopes"
 
         fun userNotAuthorizedToReadEntityMessage(entityId: URI? = null) =
-            if (entityId != null) "User is not authorized to read entity $entityId"
-            else "User is not authorized to read entity"
+            "User is not authorized to read entity${entityId?.let { " $it" }.orEmpty()}"
 
         fun userNotAuthorizedToUpdateEntityMessage(entityId: URI? = null) =
-            if (entityId != null) "User is not authorized to modify entity $entityId"
-            else "User is not authorized to modify entity"
+            "User is not authorized to update entity${entityId?.let { " $it" }.orEmpty()}"
+
+        fun userNotAuthorizedToAdminEntityMessage(entityId: URI) =
+            "User is not authorized to modify the types or scopes of entity $entityId: " +
+                "the 'admin' right on the entity is required"
+
+        fun userNotAuthorizedToAddEntityTypesAndScopesMessage(
+            entityId: URI,
+            types: Collection<String>,
+            scopes: Collection<String>
+        ): String {
+            val added = listOfNotNull(
+                scopes.takeIf { it.isNotEmpty() }?.let { "scopes $it" },
+                types.takeIf { it.isNotEmpty() }?.let { "types $it" }
+            ).joinToString(" and ")
+            return "User is not authorized to add the $added to entity $entityId: " +
+                "the 'create' right is required on the new types and scopes"
+        }
+
+        fun userNotAuthorizedToSetSpecificAccessPolicyMessage(entityId: URI) =
+            "User is not authorized to set a specificAccessPolicy on entity $entityId: " +
+                "the 'admin' right is required"
 
         fun userNotAuthorizedToDeleteEntityMessage(entityId: URI) =
-            "User is not authorized to delete entity $entityId"
+            "User is not authorized to delete entity $entityId or its temporal data"
 
         fun userNotHavingRequiredRolesMessage(roles: Set<GlobalRole>) =
             "User does not have any of the required roles: $roles"
@@ -330,22 +349,23 @@ object ErrorMessages {
         fun permissionAlreadyCoveredMessage(id: URI) = "Permission $id already covers the created permission"
         fun permissionFailedToParseMessage(cause: String?) = "Permission cannot be parsed: $cause"
 
-        fun unauthorizedTargetMessage(target: String) = "User is not authorized to administer target: $target"
+        fun unauthorizedTargetMessage(target: String) =
+            "User is not authorized to manage the permissions of target $target: " +
+                "the 'admin' right is required"
         fun unauthorizedRetrieveMessage(permissionId: URI) = "User is not authorized to read permission $permissionId"
 
-        const val GLOBAL_POLICY_RESTRICTION_MESSAGE = "Only read and write are accepted as global policy"
+        const val GLOBAL_POLICY_RESTRICTION_MESSAGE = "Only read, write and update are accepted as global policy"
         const val PERMISSION_ACTIONS_REQUIRED_MESSAGE = "Permission must contain at least one action"
         const val ALL_TYPES_NOT_ALONE_MESSAGE = "The '*' type cannot be combined with other types"
         const val OWN_PERMISSION_CREATE_UPDATE_PROHIBITED_MESSAGE =
             "Permission with an 'own' action cannot be updated or created"
         const val OWN_PERMISSION_DELETE_PROHIBITED_MESSAGE = "Permission with an 'own' action cannot be deleted"
-        const val AUTHENTICATED_MANAGED_PROHIBITED_MESSAGE =
-            "Permission management cannot be granted to every authenticated user"
+        const val AUTHENTICATED_ADMIN_PROHIBITED_MESSAGE = "Admin right cannot be added for every authenticated user"
         const val PUBLIC_NON_READ_PROHIBITED_MESSAGE = "Non-read right cannot be added for public access"
 
         fun invalidActionMessage(action: String) =
             "Invalid action: '$action', must be one of 'own', 'admin', 'write', 'read', " +
-                "'create', 'update', 'delete', or 'manage-permission'"
+                "'create', 'update', or 'delete'"
     }
 
     object QueryParameter {

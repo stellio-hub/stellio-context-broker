@@ -20,14 +20,14 @@ import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.Scope
 import com.egm.stellio.shared.util.ADMIN_ROLES
 import com.egm.stellio.shared.util.AuthContextModel.AUTHENTICATED_SUBJECT
+import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToAddEntityTypesAndScopesMessage
 import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToAdminEntityMessage
 import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToCreateEntityMessage
 import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToDeleteEntityMessage
 import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToReadEntityMessage
-import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToSetEntityTypesAndScopesMessage
+import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToSetSpecificAccessPolicyMessage
 import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToUpdateEntityMessage
 import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotHavingRequiredRolesMessage
-import com.egm.stellio.shared.util.ErrorMessages.Permission.unauthorizedTargetMessage
 import com.egm.stellio.shared.util.containStellioAdmin
 import com.egm.stellio.shared.util.getSubFromSecurityContext
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -113,16 +113,17 @@ class EnabledAuthorizationService(
 
         // Each added scope (resp. type) also requires a create permission,
         // permissions targeting the entity id do not allow to add types or scopes
-        val addedTypesAllowed = addedTypes.all { type ->
+        val deniedTypes = addedTypes.filterNot { type ->
             permissionService.hasPermissionOnEntityState(claims, null, listOf(type), currentScopes, Action.CREATE)
                 .bind()
         }
-        val addedScopesAllowed = addedScopes.all { scope ->
+        val deniedScopes = addedScopes.filterNot { scope ->
             permissionService.hasPermissionOnEntityState(claims, null, currentTypes, listOf(scope), Action.CREATE)
                 .bind()
         }
-        ensure(addedTypesAllowed && addedScopesAllowed) {
-            AccessDeniedException(userNotAuthorizedToSetEntityTypesAndScopesMessage(entityId))
+        ensure(deniedTypes.isEmpty() && deniedScopes.isEmpty()) {
+            val message = userNotAuthorizedToAddEntityTypesAndScopesMessage(entityId, deniedTypes, deniedScopes)
+            AccessDeniedException(message)
         }
     }
 
@@ -132,9 +133,9 @@ class EnabledAuthorizationService(
             Action.DELETE,
         ).toAccessDecision(userNotAuthorizedToDeleteEntityMessage(entityId))
 
-    override suspend fun userCanManageEntity(entityId: URI): Either<APIException, Unit> =
-        userCanDoActionOnEntity(entityId, Action.MANAGE_PERMISSION)
-            .toAccessDecision(unauthorizedTargetMessage(entityId.toString()))
+    override suspend fun userCanSetSpecificAccessPolicy(entityId: URI): Either<APIException, Unit> =
+        userCanDoActionOnEntity(entityId, Action.ADMIN)
+            .toAccessDecision(userNotAuthorizedToSetSpecificAccessPolicyMessage(entityId))
 
     private suspend fun userCanDoActionOnEntity(
         entityId: URI,

@@ -40,7 +40,7 @@ class DisabledAuthorizationService : AuthorizationService {
     override suspend fun userCanDeleteEntity(entityId: URI): Either<APIException, Unit> =
         Unit.right()
 
-    override suspend fun userCanManageEntity(entityId: URI): Either<APIException, Unit> =
+    override suspend fun userCanSetSpecificAccessPolicy(entityId: URI): Either<APIException, Unit> =
         Unit.right()
 
     override suspend fun createEntityOwnerRight(entityId: URI): Either<APIException, Unit> =

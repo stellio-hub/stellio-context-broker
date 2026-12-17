@@ -29,7 +29,7 @@ import com.egm.stellio.shared.util.AuthContextModel.AUTH_TERM_SUBJECT_ID
 import com.egm.stellio.shared.util.AuthContextModel.GENERIC_SUBJECTS
 import com.egm.stellio.shared.util.AuthContextModel.PUBLIC_SUBJECT
 import com.egm.stellio.shared.util.DataTypes
-import com.egm.stellio.shared.util.ErrorMessages.Permission.AUTHENTICATED_MANAGED_PROHIBITED_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.Permission.AUTHENTICATED_ADMIN_PROHIBITED_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Permission.OWN_PERMISSION_CREATE_UPDATE_PROHIBITED_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Permission.OWN_PERMISSION_DELETE_PROHIBITED_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Permission.PUBLIC_NON_READ_PROHIBITED_MESSAGE
@@ -205,7 +205,7 @@ class PermissionHandler(
         val permission = permissionService.getById(permissionId).bind()
 
         if (permission.assignee !in claims &&
-            permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE_PERMISSION).isLeft()
+            permissionService.hasPermissionOnTarget(permission.target, Action.ADMIN).isLeft()
         ) {
             AccessDeniedException(unauthorizedRetrieveMessage(permissionId)).left().bind<String>()
         }
@@ -238,7 +238,7 @@ class PermissionHandler(
         @RequestParam queryParams: MultiValueMap<String, String>
     ): ResponseEntity<*> = either {
         val currentPermission = permissionService.getById(permissionId).bind()
-        permissionService.hasPermissionOnTarget(currentPermission.target, Action.MANAGE_PERMISSION).bind()
+        permissionService.hasPermissionOnTarget(currentPermission.target, Action.ADMIN).bind()
 
         if (Action.OWN in currentPermission.action) {
             BadRequestDataException(OWN_PERMISSION_CREATE_UPDATE_PROHIBITED_MESSAGE).left().bind<APIException>()
@@ -281,16 +281,14 @@ class PermissionHandler(
 
     private suspend fun checkCanCreateOrUpdate(permission: Permission): Either<APIException, Unit> = either {
         permission.validate().bind()
-        permissionService.hasPermissionOnTarget(permission.target, Action.MANAGE_PERMISSION).bind()
+        permissionService.hasPermissionOnTarget(permission.target, Action.ADMIN).bind()
 
         if (Action.OWN in permission.action) {
             raise(BadRequestDataException(OWN_PERMISSION_CREATE_UPDATE_PROHIBITED_MESSAGE))
         }
 
-        if (permission.assignee == AUTHENTICATED_SUBJECT &&
-            permission.action.any { it == Action.MANAGE_PERMISSION || it == Action.ADMIN }
-        ) {
-            raise(BadRequestDataException(AUTHENTICATED_MANAGED_PROHIBITED_MESSAGE))
+        if (permission.assignee == AUTHENTICATED_SUBJECT && Action.ADMIN in permission.action) {
+            raise(BadRequestDataException(AUTHENTICATED_ADMIN_PROHIBITED_MESSAGE))
         }
 
         if (permission.assignee == PUBLIC_SUBJECT && permission.action != setOf(Action.READ)) {
@@ -303,7 +301,7 @@ class PermissionHandler(
     private suspend fun checkCanDelete(permission: Permission): Either<APIException, Unit> =
         permissionService.hasPermissionOnTarget(
             permission.target,
-            Action.MANAGE_PERMISSION
+            Action.ADMIN
         )
 
     private suspend fun serializePermission(

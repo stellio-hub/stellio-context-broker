@@ -16,6 +16,9 @@ import com.egm.stellio.shared.util.AuthContextModel.GROUP_ENTITY_PREFIX
 import com.egm.stellio.shared.util.AuthContextModel.GROUP_TYPE
 import com.egm.stellio.shared.util.AuthContextModel.USER_ENTITY_PREFIX
 import com.egm.stellio.shared.util.AuthContextModel.USER_TYPE
+import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToDeleteEntityMessage
+import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToReadEntityMessage
+import com.egm.stellio.shared.util.ErrorMessages.Authorization.userNotAuthorizedToUpdateEntityMessage
 import com.egm.stellio.shared.util.GlobalRole.STELLIO_ADMIN
 import com.egm.stellio.shared.util.shouldFail
 import com.egm.stellio.shared.util.shouldSucceed
@@ -83,7 +86,7 @@ class EnabledAuthorizationServiceTests {
         enabledAuthorizationService.userCanReadEntity(entityId01)
             .shouldFail {
                 assertInstanceOf(AccessDeniedException::class.java, it)
-                assertEquals("User is not authorized to read entity urn:ngsi-ld:Beehive:01", it.message)
+                assertEquals(userNotAuthorizedToReadEntityMessage(entityId01), it.message)
             }
 
         coVerify {
@@ -116,7 +119,7 @@ class EnabledAuthorizationServiceTests {
         enabledAuthorizationService.userCanUpdateEntity(entityId01)
             .shouldFail {
                 assertInstanceOf(AccessDeniedException::class.java, it)
-                assertEquals("User is not authorized to modify entity urn:ngsi-ld:Beehive:01", it.message)
+                assertEquals(userNotAuthorizedToUpdateEntityMessage(entityId01), it.message)
             }
 
         coVerify {
@@ -149,7 +152,7 @@ class EnabledAuthorizationServiceTests {
         enabledAuthorizationService.userCanDeleteEntity(entityId01)
             .shouldFail {
                 assertInstanceOf(AccessDeniedException::class.java, it)
-                assertEquals("User is not authorized to delete entity urn:ngsi-ld:Beehive:01", it.message)
+                assertEquals(userNotAuthorizedToDeleteEntityMessage(entityId01), it.message)
             }
 
         coVerify {

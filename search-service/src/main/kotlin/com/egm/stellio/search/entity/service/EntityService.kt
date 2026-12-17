@@ -135,7 +135,7 @@ class EntityService(
             ngsiLdEntity.getSpecificAccessPolicy()?.bind()
                 ?.let { specificAccessPolicy ->
                     if (!neverExisted || authorizationService.userIsAdmin().isLeft())
-                        authorizationService.userCanManageEntity(ngsiLdEntity.id).bind()
+                        authorizationService.userCanSetSpecificAccessPolicy(ngsiLdEntity.id).bind()
                     authorizationService.createGlobalPermission(
                         ngsiLdEntity.id,
                         specificAccessPolicy

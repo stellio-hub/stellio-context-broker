@@ -37,10 +37,7 @@ enum class Action(val value: String, private val impliedBy: Set<Action> = emptyS
     UPDATE("update", setOf(WRITE, ADMIN, OWN)),
 
     @JsonProperty("delete")
-    DELETE("delete", setOf(ADMIN, OWN)),
-
-    @JsonProperty("manage-permission")
-    MANAGE_PERMISSION("manage-permission", setOf(ADMIN, OWN));
+    DELETE("delete", setOf(ADMIN, OWN));
 
     fun includedIn(): Set<Action> = impliedBy + this
 

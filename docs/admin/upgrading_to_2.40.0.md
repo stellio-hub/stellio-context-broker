@@ -42,6 +42,8 @@ uses `next` and `prev` links with `limit` and `offset`. Temporal pagination uses
 Clients that used `206 Partial Content` and `Content-Range` for temporal pagination should now follow the temporal
 links in the `Link` header. See [Consume temporal data](../user/API_walkthrough.md#consume-temporal-data).
 
+A `firstN` or `lastN` above `application.pagination.temporal-limit-max` returns `403 TooManyResults`.
+
 ### Default temporal page size
 
 `application.pagination.temporal-limit-default` takes precedence over the legacy `application.pagination.temporal-limit`.

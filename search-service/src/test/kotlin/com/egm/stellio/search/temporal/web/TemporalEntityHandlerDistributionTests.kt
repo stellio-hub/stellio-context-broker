@@ -173,7 +173,7 @@ class TemporalEntityHandlerDistributionTests : TemporalEntityHandlerTestCommon()
         coEvery { distributedTemporalEntityConsumptionService.hasMatchingCSRsForQuery(any()) } returns false
         coEvery {
             temporalQueryService.queryTemporalEntities(any())
-        } returns Triple(emptyList<ExpandedEntity>(), 0, null).right()
+        } returns Triple(emptyList<ExpandedEntity>(), 0, false).right()
 
         webClient.get()
             .uri("$temporalQueryUri&orderBy=id")
@@ -185,7 +185,7 @@ class TemporalEntityHandlerDistributionTests : TemporalEntityHandlerTestCommon()
     fun `query temporal entities should accept orderBy with local=true without looking for matching CSRs`() {
         coEvery {
             temporalQueryService.queryTemporalEntities(any())
-        } returns Triple(emptyList<ExpandedEntity>(), 0, null).right()
+        } returns Triple(emptyList<ExpandedEntity>(), 0, false).right()
 
         webClient.get()
             .uri("$temporalQueryUri&orderBy=id&local=true")

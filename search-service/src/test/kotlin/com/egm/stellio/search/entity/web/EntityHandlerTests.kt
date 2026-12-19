@@ -3055,6 +3055,22 @@ class EntityHandlerTests {
             .expectStatus().isEqualTo(HttpStatus.MULTI_STATUS)
     }
 
+    @Test
+    fun `purge entities should return 207 with the requested id when the local purge fails`() {
+        coEvery {
+            entityService.purgeEntities(any(), any(), any())
+        } returns InternalErrorException("Purge failed").left()
+
+        webClient.delete()
+            .uri("/ngsi-ld/v1/entities?id=$beehiveId&type=$BEEHIVE_TERM&local=true")
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .exchange()
+            .expectStatus().isEqualTo(HttpStatus.MULTI_STATUS)
+            .expectBody()
+            .jsonPath("$.errors.length()").isEqualTo(1)
+            .jsonPath("$.errors[0].entityId").isEqualTo(beehiveId.toString())
+    }
+
     private suspend fun mockEntityWithAttributes() {
         initializeRetrieveEntityMocks()
         val entity = """

@@ -782,8 +782,7 @@ class CompactedEntityTests {
                         "type": "Point",
                         "coordinates": [ 24.30623, 60.07966 ]
                     }
-                },
-                "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.7.jsonld"
+                }
             }
         """.trimIndent()
         val expectedEntities = """
@@ -792,7 +791,8 @@ class CompactedEntityTests {
                 "features": [
                     $expectedEntityAsFeature,
                     $expectedEntityAsFeature
-                ]
+                ],
+                "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.7.jsonld"
             }
         """.trimIndent().deserializeAsMap()
 

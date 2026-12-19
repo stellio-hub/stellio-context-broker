@@ -2,10 +2,12 @@ package com.egm.stellio.shared.model
 
 import arrow.core.Either
 import arrow.core.raise.either
+import arrow.core.raise.ensure
 import arrow.core.right
 import com.egm.stellio.shared.queryparameter.FormatValue
 import com.egm.stellio.shared.queryparameter.OptionsValue
 import com.egm.stellio.shared.queryparameter.QueryParameter
+import com.egm.stellio.shared.util.ErrorMessages.DataRepresentation.GEOMETRY_PROPERTY_WITHOUT_GEOJSON_MESSAGE
 import com.egm.stellio.shared.util.GEO_JSON_MEDIA_TYPE
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE
 import org.springframework.http.MediaType
@@ -52,9 +54,13 @@ data class NgsiLdDataRepresentation(
             val includeSysAttrs = optionsParam.contains(OptionsValue.SYS_ATTRS)
             val languageFilter = queryParams.getFirst(QueryParameter.LANG.key)
             val entityRepresentation = EntityRepresentation.forMediaType(acceptMediaType)
+            val geometryPropertyParam = queryParams.getFirst(QueryParameter.GEOMETRY_PROPERTY.key)
+            ensure(geometryPropertyParam == null || entityRepresentation == EntityRepresentation.GEO_JSON) {
+                BadRequestDataException(GEOMETRY_PROPERTY_WITHOUT_GEOJSON_MESSAGE)
+            }
             val geometryProperty =
                 if (entityRepresentation == EntityRepresentation.GEO_JSON)
-                    queryParams.getFirst(QueryParameter.GEOMETRY_PROPERTY.key) ?: NGSILD_LOCATION_TERM
+                    geometryPropertyParam ?: NGSILD_LOCATION_TERM
                 else null
             val timeproperty = queryParams.getFirst(QueryParameter.TIMEPROPERTY.key)
 

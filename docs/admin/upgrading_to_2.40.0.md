@@ -30,3 +30,32 @@ An empty last segment targets the parent resource instead: for instance, `DELETE
 /ngsi-ld/v1/temporal/entities/{entityId}/attrs/` (empty attribute id) now answers 405, like `PUT` or `PATCH` on
 `/ngsi-ld/v1/entities/`. Every 405 response now carries an `Allow` header listing the supported methods, as specified
 in [ETSI TS 104 176 V1.1.1, clause 6.3.2](https://www.etsi.org/deliver/etsi_ts/104100_104199/104176/01.01.01_60/ts_104176v010101p.pdf).
+
+## Harmonisation of temporal pagination
+
+Stellio aligns temporal pagination with NGSI-LD HTTP binding and with the entity pagination. Both
+return `200 OK` for successful pages and use the `Link` header to point to available pages. Entity pagination
+uses `next` and `prev` links with `limit` and `offset`. Temporal pagination uses `intervalafter` and
+`intervalbefore` links with `offsetN` to page through the instances of each attribute.
+[ETSI TS 104 176 V1.1.1, clauses 6.4.7.2 and 6.4.7.3](https://www.etsi.org/deliver/etsi_ts/104100_104199/104176/01.01.01_60/ts_104176v010101p.pdf#page=29)
+
+Clients that used `206 Partial Content` and `Content-Range` for temporal pagination should now follow the temporal
+links in the `Link` header. See [Consume temporal data](../user/API_walkthrough.md#consume-temporal-data).
+
+A `firstN` or `lastN` above `application.pagination.temporal-limit-max` returns `403 TooManyResults`.
+
+### Order of temporal instances with `lastN`
+
+With `lastN`, the instances of each attribute are now returned from the most recent to the oldest.
+They were previously returned in ascending order. There is no changes without lastN.
+
+### Default temporal page size
+
+`application.pagination.temporal-limit-default` takes precedence over the legacy `application.pagination.temporal-limit`.
+Existing deployments can keep their configured page size when upgrading.
+
+If you use the Docker Compose from this repository file, change `APPLICATION_PAGINATION_TEMPORAL_LIMIT` in `.env` to `APPLICATION_PAGINATION_TEMPORAL_LIMIT_DEFAULT`.
+
+If you configure the Stellio process environment directly, use `APPLICATION_PAGINATION_TEMPORAL_LIMIT_DEFAULT`.
+
+See [Temporal pagination configuration](misc_configuration_tips.md#temporal-pagination).

@@ -49,6 +49,7 @@ import io.mockk.coVerifyOrder
 import io.mockk.spyk
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.tuple
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -695,6 +696,35 @@ class DistributedEntityProvisionServiceTests : WithTimescaleContainer, WithKafka
                 "Bad gateway",
                 csr.id
             )
+    }
+
+    @Test
+    fun `distributePurgeEntities should report an error for each requested id when the CSR fails`() = runTest {
+        val csr = gimmeRawCSR(operations = listOf(Operation.PURGE_ENTITY))
+        val firstId = "urn:ngsi-ld:Apiary:01".toUri()
+        val secondId = "urn:ngsi-ld:Apiary:02".toUri()
+
+        coEvery {
+            contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any())
+        } returns listOf(csr)
+
+        coEvery {
+            distributedEntityProvisionService.sendDistributedPurgeOperation(any(), any(), any())
+        } returns BadGatewayException("Bad gateway").left()
+
+        val queryParams = LinkedMultiValueMap(
+            mapOf(QP.ID.key to listOf("$firstId,$secondId"), QP.TYPE.key to listOf(APIARY_IRI))
+        )
+
+        val result = distributedEntityProvisionService.distributePurgeEntities(
+            HttpHeaders.EMPTY,
+            composeEntitiesQueryFromGet(buildDefaultPagination(), queryParams, emptyList()).getOrNull()!!,
+            queryParams
+        ).getOrNull()!!
+
+        assertThat(result.errors)
+            .extracting("entityId", "registrationId")
+            .containsExactlyInAnyOrder(tuple(firstId, csr.id), tuple(secondId, csr.id))
     }
 
     @Test

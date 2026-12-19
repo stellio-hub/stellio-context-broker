@@ -22,7 +22,6 @@ import com.egm.stellio.shared.model.ErrorType
 import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.GatewayTimeoutException
-import com.egm.stellio.shared.model.NGSILD_ALL_ENTITIES
 import com.egm.stellio.shared.queryparameter.QP
 import com.egm.stellio.shared.util.DataTypes.deserializeAs
 import com.egm.stellio.shared.util.ErrorMessages.Csr.CONTEXT_SOURCE_MULTISTATUS_MESSAGE
@@ -107,9 +106,9 @@ class DistributedEntityProvisionService(
             .forEach { csr ->
                 val entityInfo = csr.information.first().entities
                 if (entitiesQuery.idPattern != null && entityInfo?.any { it.idPattern != null } == true)
-                    result.addEither(
+                    result.addEitherForEntityIds(
                         ConflictException(CSR_IDPATTERN_CONFLICT_MESSAGE).left(),
-                        NGSILD_ALL_ENTITIES,
+                        entitiesQuery.ids,
                         csr.id
                     )
                 else {
@@ -139,13 +138,13 @@ class DistributedEntityProvisionService(
                     }
 
                     sendDistributedPurgeOperation(httpHeaders, csr, newParams).fold({
-                        result.addEither(it.left(), NGSILD_ALL_ENTITIES, csr.id)
+                        result.addEitherForEntityIds(it.left(), entitiesQuery.ids, csr.id)
                     }, {
                         if (it.second == HttpStatus.MULTI_STATUS)
                             deserializeAs<BatchOperationResult>(it.first!!).errors.forEach { error ->
                                 result.errors += error
                             }
-                        else result.addEither(Unit.right(), NGSILD_ALL_ENTITIES, csr.id)
+                        else result.addEitherForEntityIds(Unit.right(), entitiesQuery.ids, csr.id)
                     })
                 }
             }

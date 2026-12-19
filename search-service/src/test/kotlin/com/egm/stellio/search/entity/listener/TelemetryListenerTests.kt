@@ -18,9 +18,7 @@ import com.egm.stellio.shared.util.toUri
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.slot
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -94,9 +92,8 @@ class TelemetryListenerTests {
 
     @Test
     fun `handleTelemetryMessage should ingest a valid telemetry message with a geo location value`() = runTest {
-        val fragmentSlot = slot<ExpandedAttributeInstance>()
         coEvery {
-            entityService.mergeAttribute(any(), any(), capture(fragmentSlot), any())
+            entityService.mergeAttribute(any(), any(), any(), any())
         } returns listOf(
             SucceededAttributeOperationResult(NGSILD_LOCATION_IRI, null, OperationStatus.UPDATED, emptyMap())
         ).right()
@@ -113,17 +110,22 @@ class TelemetryListenerTests {
             )
         )
 
+        // mergeAttribute is called asynchronously and MockK records a call before capturing its arguments,
+        // so the fragment is checked in the verification rather than read from a slot afterwards
         coVerify(timeout = 1000L) {
-            entityService.mergeAttribute(eq(entityId), eq(NGSILD_LOCATION_IRI), any(), any())
+            entityService.mergeAttribute(
+                eq(entityId),
+                eq(NGSILD_LOCATION_IRI),
+                match { isExpectedGeoFragment(it) },
+                any()
+            )
         }
-
-        val fragment = fragmentSlot.captured
-        assertEquals(listOf(NGSILD_GEOPROPERTY_TYPE.uri), fragment[JSONLD_TYPE_KW])
-        val wktValue = (fragment[NGSILD_PROPERTY_VALUE] as List<*>)
-            .first()
-            .let { it as Map<*, *> }[JSONLD_VALUE_KW]
-        assertEquals("POINT (24.30623 60.07966)", wktValue)
     }
+
+    private fun isExpectedGeoFragment(fragment: ExpandedAttributeInstance): Boolean =
+        fragment[JSONLD_TYPE_KW] == listOf(NGSILD_GEOPROPERTY_TYPE.uri) &&
+            (fragment[NGSILD_PROPERTY_VALUE] as List<*>).first()
+                .let { it as Map<*, *> }[JSONLD_VALUE_KW] == "POINT (24.30623 60.07966)"
 
     @Test
     fun `handleTelemetryMessage should not call mergeAttribute when geo value is invalid GeoJSON`() = runTest {

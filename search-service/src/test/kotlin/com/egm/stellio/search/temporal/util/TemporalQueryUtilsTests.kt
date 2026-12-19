@@ -14,6 +14,7 @@ import com.egm.stellio.shared.model.TooManyResultsException
 import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.BEEHIVE_IRI
+import com.egm.stellio.shared.util.ErrorMessages.Temporal.ORDER_BY_ONLY_ON_ID_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Temporal.tooHighTemporalLimitMessage
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertInstanceOf
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.util.LinkedMultiValueMap
 import java.time.ZonedDateTime
@@ -571,4 +573,52 @@ class TemporalQueryUtilsTests {
                 }
             }
         }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["id", "id;asc", "id;desc"])
+    fun `composeTemporalEntitiesQueryFromGet should accept an orderBy on id`(orderBy: String) = runTest {
+        val queryParams = gimmeTemporalEntitiesQueryParams()
+        queryParams.add("orderBy", orderBy)
+
+        composeTemporalEntitiesQueryFromGet(buildDefaultPagination(30, 100), queryParams, APIC_COMPOUND_CONTEXTS, true)
+            .shouldSucceedAndResult()
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["name", "createdAt", "id,name", "name;desc", "id,id", "id;dist-asc"])
+    fun `composeTemporalEntitiesQueryFromGet should reject an orderBy on another member than id`(orderBy: String) =
+        runTest {
+            val queryParams = gimmeTemporalEntitiesQueryParams()
+            queryParams.add("orderBy", orderBy)
+
+            composeTemporalEntitiesQueryFromGet(
+                buildDefaultPagination(30, 100),
+                queryParams,
+                APIC_COMPOUND_CONTEXTS,
+                true
+            ).shouldFail {
+                assertInstanceOf(BadRequestDataException::class.java, it)
+                assertEquals(ORDER_BY_ONLY_ON_ID_MESSAGE, it.message)
+            }
+        }
+
+    @Test
+    fun `composeTemporalEntitiesQueryFromPost should reject an ordering on another member than id`() = runTest {
+        val body = mapOf(
+            "type" to "Query",
+            "entities" to listOf(mapOf("type" to "BeeHive")),
+            "temporalQ" to mapOf("timerel" to "after", "timeAt" to "2024-11-07T07:31:39Z"),
+            "ordering" to mapOf("orderBy" to listOf("id", "name"))
+        )
+
+        composeTemporalEntitiesQueryFromPost(
+            buildDefaultPagination(30, 100),
+            Query(body).shouldSucceedAndResult(),
+            LinkedMultiValueMap(),
+            APIC_COMPOUND_CONTEXTS
+        ).shouldFail {
+            assertInstanceOf(BadRequestDataException::class.java, it)
+            assertEquals(ORDER_BY_ONLY_ON_ID_MESSAGE, it.message)
+        }
+    }
 }

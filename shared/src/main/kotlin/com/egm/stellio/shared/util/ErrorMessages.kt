@@ -465,6 +465,8 @@ object ErrorMessages {
         const val AGGR_METHODS_MANDATORY_MESSAGE =
             "'aggrMethods' is mandatory if 'aggregatedValues' option is specified"
         const val FIRSTN_AND_LASTN_BOTH_PROVIDED_MESSAGE = "'firstN' and 'lastN' cannot be used together"
+        const val ORDER_BY_ONLY_ON_ID_MESSAGE =
+            "Temporal queries can only be ordered by 'id', with an optional 'asc' or 'desc' direction"
 
         fun invalidTemporalPaginationValueMessage(parameter: String, minimum: Int) =
             "'$parameter' must be an integer greater than or equal to $minimum"

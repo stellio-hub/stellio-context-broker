@@ -5,7 +5,10 @@ import arrow.core.flatMap
 import arrow.core.getOrElse
 import arrow.core.left
 import arrow.core.raise.either
+import arrow.core.raise.ensure
 import arrow.core.right
+import com.egm.stellio.search.common.model.OrderBy.Direction
+import com.egm.stellio.search.common.model.OrderingParams
 import com.egm.stellio.search.common.model.Query
 import com.egm.stellio.search.entity.model.EntitiesQuery
 import com.egm.stellio.search.entity.util.composeEntitiesQueryFromGet
@@ -24,6 +27,7 @@ import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.COMPACTED_ENTITY_CORE_MEMBERS
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.InvalidRequestException
+import com.egm.stellio.shared.model.NGSILD_ID_TERM
 import com.egm.stellio.shared.model.TooManyResultsException
 import com.egm.stellio.shared.model.getRootAttributesToOmit
 import com.egm.stellio.shared.model.getRootAttributesToPick
@@ -35,6 +39,7 @@ import com.egm.stellio.shared.util.ErrorMessages.Temporal.AGGR_METHODS_MANDATORY
 import com.egm.stellio.shared.util.ErrorMessages.Temporal.DIFFERENT_TEMPORAL_REPRESENTATIONS_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Temporal.END_TIME_AT_MANDATORY_FOR_BETWEEN_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Temporal.FIRSTN_AND_LASTN_BOTH_PROVIDED_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.Temporal.ORDER_BY_ONLY_ON_ID_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Temporal.invalidTemporalPaginationValueMessage
 import com.egm.stellio.shared.util.ErrorMessages.Temporal.invalidTemporalRepresentationMessage
 import com.egm.stellio.shared.util.ErrorMessages.Temporal.tooHighTemporalLimitMessage
@@ -62,6 +67,7 @@ fun composeTemporalEntitiesQueryFromGet(
     ).bind()
     if (inQueryEntities)
         entitiesQueryFromGet.validateMinimalQueryEntitiesParameters().bind()
+    checkOrderingOnIdOnly(entitiesQueryFromGet.ordering).bind()
     val temporalRepresentation = extractTemporalRepresentation(requestParams).bind()
     val withAudit = hasValueInOptionsParam(
         Optional.ofNullable(requestParams.getFirst(QueryParameter.OPTIONS.key)),
@@ -92,6 +98,7 @@ fun composeTemporalEntitiesQueryFromPost(
         requestParams,
         contexts
     ).bind()
+    checkOrderingOnIdOnly(entitiesQueryFromPost.ordering).bind()
     val temporalRepresentation = extractTemporalRepresentation(requestParams).bind()
 
     val withAudit = hasValueInOptionsParam(
@@ -283,5 +290,18 @@ enum class TemporalRepresentation(val key: String) {
             TemporalRepresentation.entries.find { it.key == key }
                 ?: return InvalidRequestException(invalidTemporalRepresentationMessage(key)).left()
         }
+    }
+}
+
+// TS 104 175 §11.3.3.4 and TS 104 176 §8.2.3.1: a temporal query can only be ordered by id, ascending or descending
+private fun checkOrderingOnIdOnly(ordering: OrderingParams): Either<APIException, Unit> = either {
+    if (ordering.orderBy.isEmpty()) return@either
+    val orderBy = ordering.orderBy.singleOrNull()
+    ensure(
+        orderBy != null &&
+            orderBy.attributePath.term == NGSILD_ID_TERM &&
+            orderBy.direction in setOf(Direction.ASC, Direction.DESC)
+    ) {
+        BadRequestDataException(ORDER_BY_ONLY_ON_ID_MESSAGE)
     }
 }

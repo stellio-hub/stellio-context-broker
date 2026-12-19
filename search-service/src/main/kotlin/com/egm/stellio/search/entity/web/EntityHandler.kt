@@ -25,7 +25,6 @@ import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.model.JSONLD_CONTEXT_KW
 import com.egm.stellio.shared.model.JSONLD_ID_KW
 import com.egm.stellio.shared.model.JSONLD_NONE_KW
-import com.egm.stellio.shared.model.NGSILD_ALL_ENTITIES
 import com.egm.stellio.shared.model.NGSILD_LOCAL
 import com.egm.stellio.shared.model.NgsiLdDataRepresentation.Companion.parseRepresentations
 import com.egm.stellio.shared.model.ResourceNotFoundException
@@ -432,7 +431,7 @@ class EntityHandler(
         } else BatchOperationResult()
 
         entityService.purgeEntities(entitiesQuery, keep, drop).fold({
-            result.addEither(it.left(), NGSILD_ALL_ENTITIES, NGSILD_LOCAL)
+            result.addEitherForEntityIds(it.left(), entitiesQuery.ids, NGSILD_LOCAL)
         }, {
             if (it.errors.isNotEmpty())
                 result.errors += it.errors

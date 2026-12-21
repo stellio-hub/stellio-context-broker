@@ -203,7 +203,7 @@ subprojects {
 
 allprojects {
     group = "com.egm.stellio"
-    version = "2.39.1"
+    version = "2.40.0"
 
     repositories {
         mavenCentral()

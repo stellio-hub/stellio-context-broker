@@ -9,6 +9,7 @@ import com.egm.stellio.search.csr.model.RegistrationInfo
 import com.egm.stellio.search.csr.model.RevalidationFailedWarning
 import com.egm.stellio.search.support.WithKafkaContainer
 import com.egm.stellio.search.support.WithTimescaleContainer
+import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIARY_TERM
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
@@ -28,7 +29,6 @@ import com.github.tomakehurst.wiremock.client.WireMock.serverError
 import com.github.tomakehurst.wiremock.client.WireMock.stubFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -40,13 +40,13 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpHeaders
 import org.springframework.test.context.ActiveProfiles
 
 @SpringBootTest
-@WireMockTest(httpPort = 8089)
 @ActiveProfiles("test")
 class DistributedDiscoveryServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
@@ -356,4 +356,10 @@ class DistributedDiscoveryServiceTests : WithTimescaleContainer, WithKafkaContai
         """.trimIndent()
 
     private fun Array<out String>.toJsonArray(): String = joinToString(",", "[", "]") { "\"$it\"" }
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
+    }
 }

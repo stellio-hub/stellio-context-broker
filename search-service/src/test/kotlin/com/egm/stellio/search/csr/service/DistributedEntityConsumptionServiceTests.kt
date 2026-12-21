@@ -7,6 +7,7 @@ import com.egm.stellio.search.csr.model.CSRFilters
 import com.egm.stellio.search.csr.model.EntityInfo
 import com.egm.stellio.search.csr.model.MiscellaneousPersistentWarning
 import com.egm.stellio.search.csr.model.MiscellaneousWarning
+import com.egm.stellio.search.csr.model.Operation
 import com.egm.stellio.search.csr.model.RegistrationInfo
 import com.egm.stellio.search.csr.model.RevalidationFailedWarning
 import com.egm.stellio.search.entity.model.EntitiesQueryFromGet
@@ -19,6 +20,7 @@ import com.egm.stellio.shared.model.KeyValuePair
 import com.egm.stellio.shared.queryparameter.PaginationQuery
 import com.egm.stellio.shared.queryparameter.QP
 import com.egm.stellio.shared.queryparameter.QueryParameter
+import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
@@ -43,7 +45,6 @@ import com.github.tomakehurst.wiremock.client.WireMock.unauthorized
 import com.github.tomakehurst.wiremock.client.WireMock.urlMatching
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import com.ninjasquad.springmockk.MockkBean
 import com.ninjasquad.springmockk.MockkSpyBean
 import io.mockk.coEvery
@@ -51,11 +52,13 @@ import io.mockk.coVerify
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpHeaders
@@ -67,7 +70,6 @@ import wiremock.com.google.common.net.HttpHeaders.ACCEPT
 import wiremock.com.google.common.net.HttpHeaders.CONTENT_TYPE
 
 @SpringBootTest
-@WireMockTest(httpPort = 8089)
 @ActiveProfiles("test")
 class DistributedEntityConsumptionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
@@ -83,6 +85,8 @@ class DistributedEntityConsumptionServiceTests : WithTimescaleContainer, WithKaf
     private val apiaryId = "urn:ngsi-ld:Apiary:TEST"
 
     private val emptyParams = LinkedMultiValueMap<String, String>()
+    private val queryWithNoFilter =
+        EntitiesQueryFromGet(paginationQuery = PaginationQuery(0, 30), contexts = emptyList())
     private val entityWithSysAttrs =
         """
         {
@@ -512,5 +516,34 @@ class DistributedEntityConsumptionServiceTests : WithTimescaleContainer, WithKaf
             getRequestedFor(urlPathEqualTo(path))
                 .withHeader("NGSILD-Tenant", equalTo("urn:ngsi-ld:tenant:01"))
         )
+    }
+
+    @Test
+    fun `hasMatchingCSRsForQuery should return true when a CSR matches the query for the query operation`() = runTest {
+        val queryCsf = CSRFilters(operations = Operation.QUERY_ENTITY.getMatchingOperations().toList()).csf
+        coEvery {
+            contextSourceRegistrationService.getContextSourceRegistrations(
+                match { it.csf == queryCsf },
+                any(),
+                any()
+            )
+        } returns listOf(gimmeRawCSR())
+
+        assertTrue(distributedEntityConsumptionService.hasMatchingCSRsForQuery(queryWithNoFilter))
+    }
+
+    @Test
+    fun `hasMatchingCSRsForQuery should return false when no CSR matches the query`() = runTest {
+        coEvery {
+            contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any())
+        } returns emptyList()
+
+        assertFalse(distributedEntityConsumptionService.hasMatchingCSRsForQuery(queryWithNoFilter))
+    }
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
     }
 }

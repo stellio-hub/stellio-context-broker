@@ -44,6 +44,10 @@ It relies on the PostgreSQL `transaction_timeout` setting (PostgreSQL 17 or abov
 transaction, not each statement. When it is exceeded, PostgreSQL terminates the connection and Stellio answers with a
 `504 Gateway Timeout` error.
 
+With an older version of PostgreSQL, the timeout is automatically disabled at startup and a warning is logged.
+Note that Stellio 2.39.0 and 2.39.1 do not perform this check: with PostgreSQL 16, they require the timeout to be
+explicitly disabled (`application.transaction-timeout=0s`).
+
 When running Stellio with Docker Compose, use `APPLICATION_TRANSACTION_TIMEOUT`:
 
 ```dotenv
@@ -67,13 +71,20 @@ If running Stellio from `docker-compose`, it can be configured in the environmen
 ```
 
 ### Temporal pagination
-There is also a default limit for temporal pagination set at 10 000.
 
-you can change it via `application.pagination.temporal-limit` in shared.properties.
+The Stellio property `application.pagination.temporal-limit-default` sets the default page size and
+`application.pagination.temporal-limit-max` sets the maximum. Both default to 10 000 instances
+per attribute and entity. `firstN`/`lastN` above the maximum return `403 TooManyResults`.
 
-Or by adding the variable in the environment target service  (`search-service`)
-```
-    - APPLICATION_PAGINATION_TEMPORAL-LIMIT=9999
+Set `APPLICATION_PAGINATION_TEMPORAL_LIMIT_DEFAULT` in the Stellio process environment to override
+the default. Stellio falls back to the previous property `application.pagination.temporal-limit`
+or environment variable `APPLICATION_PAGINATION_TEMPORAL_LIMIT` when the new setting is omitted.
+
+For the bundled Docker Compose file, set these variables in `.env`:
+
+```dotenv
+APPLICATION_PAGINATION_TEMPORAL_LIMIT_DEFAULT=10000
+APPLICATION_PAGINATION_TEMPORAL_LIMIT_MAX=10000
 ```
 
 ## Change the interval of the transient data garbage collection job
@@ -90,6 +101,76 @@ If running Stellio from `docker-compose`, it can be configured in the environmen
     environment:
       - SEARCH_TRANSIENT-DATA_GC_INTERVAL=0 0 * * * *
 ```
+
+## Configure the handling of Kafka outages
+
+While Kafka is unavailable, `search-service` either accepts write operations with a warning or rejects them (see
+[Delivery of entity events](architecture.md#delivery-of-entity-events)):
+
+```properties
+# warn (default) or fail
+search.on-kafka-unavailable = warn
+# maximum number of events waiting to be sent, 20000 by default; each event holds the full entity payload
+search.entity-events-queue-capacity = 20000
+```
+
+Kafka is probed periodically, each probe having a timeout:
+
+```properties
+# Spring duration format; 5s and 2s by default, the interval can't be lower than 1s
+search.kafka-health.interval = 5s
+search.kafka-health.timeout = 2s
+```
+
+The probe also checks that `search-service` is allowed to write to the `cim.entity._CatchAll` topic. It runs with the
+admin client, so the admin client and the producer must authenticate with the same principal: don't set different
+security settings in `spring.kafka.admin.*` and `spring.kafka.producer.*`.
+
+The Kafka producer of `search-service` is tuned to ride out short outages:
+
+```properties
+# how long a send is retried, 10 minutes by default
+spring.kafka.producer.properties[delivery.timeout.ms] = 600000
+# memory used to buffer the events waiting to be sent, 64MB by default
+spring.kafka.producer.buffer-memory = 64MB
+# how long a send can wait for the topic metadata or for buffer space, 10 minutes by default
+# the client drops the topic metadata once the broker is gone, so this must also cover the outages to ride out
+spring.kafka.producer.properties[max.block.ms] = 600000
+```
+
+`delivery.timeout.ms` must be at least `linger.ms` + `request.timeout.ms` (30 seconds by default), otherwise the
+producer can't be created.
+
+When running Stellio with Docker Compose, use `SEARCH_ONKAFKAUNAVAILABLE`, `SEARCH_ENTITYEVENTSQUEUECAPACITY`,
+`SEARCH_KAFKAHEALTH_INTERVAL`, `SEARCH_KAFKAHEALTH_TIMEOUT` and `SPRING_KAFKA_PRODUCER_BUFFERMEMORY`. The producer `properties` keys contain dots, set them with `SPRING_APPLICATION_JSON`:
+
+```dotenv
+SPRING_APPLICATION_JSON={"spring.kafka.producer.properties[delivery.timeout.ms]": "900000"}
+```
+
+## Configure the retrieval of linked entities in notifications
+
+For a subscription with `join` set to `flat` or `inline`, `subscription-service` retrieves the linked entities from
+`search-service` before sending the notification. If `search-service` can't be reached, times out or answers with a
+5xx error, the retrieval is retried in the background with an exponential backoff, without delaying the processing of
+the other entity events. If it still fails, the notification is not sent and the failure is recorded on the
+subscription (`status`, `timesFailed` and `lastFailure`).
+
+```properties
+# Spring duration format; timeout of each attempt, including the connection, 5s by default
+subscription.linked-entities.timeout = 5s
+# number of retries in the background after a failed first attempt, 8 by default
+subscription.linked-entities.retry-max-attempts = 8
+# delay before the first retry, doubled at each retry up to the maximum; 1s and 30s by default
+subscription.linked-entities.retry-min-backoff = 1s
+subscription.linked-entities.retry-max-backoff = 30s
+```
+
+Pending retries are lost if `subscription-service` is restarted.
+
+When running Stellio with Docker Compose, use `SUBSCRIPTION_LINKEDENTITIES_TIMEOUT`,
+`SUBSCRIPTION_LINKEDENTITIES_RETRYMAXATTEMPTS`, `SUBSCRIPTION_LINKEDENTITIES_RETRYMINBACKOFF` and
+`SUBSCRIPTION_LINKEDENTITIES_RETRYMAXBACKOFF`.
 
 ## Change the log level of a library / namespace
 

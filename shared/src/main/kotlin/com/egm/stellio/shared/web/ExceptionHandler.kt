@@ -8,15 +8,19 @@ import com.egm.stellio.shared.model.JsonLdErrorApiResponse
 import com.egm.stellio.shared.model.JsonParseApiException
 import com.egm.stellio.shared.model.NotAcceptableException
 import com.egm.stellio.shared.model.NotImplementedException
+import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.model.UnsupportedMediaTypeStatusApiException
+import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.UNKNOWN_PATH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Json.JSON_PARSING_ERROR_MESSAGE
 import jakarta.validation.ConstraintViolationException
 import org.springframework.core.codec.CodecException
+import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.reactive.resource.NoResourceFoundException
 import org.springframework.web.server.MethodNotAllowedException
 import org.springframework.web.server.NotAcceptableStatusException
 import org.springframework.web.server.UnsupportedMediaTypeStatusException
@@ -38,8 +42,9 @@ class ExceptionHandler {
                     .toErrorResponse()
             is NotAcceptableStatusException ->
                 NotAcceptableException(cause.message).toErrorResponse()
-            is MethodNotAllowedException ->
-                ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(cause.body)
+            // unmapped paths fall through to the static resources handler, which raises this exception
+            is NoResourceFoundException -> ResourceNotFoundException(UNKNOWN_PATH_MESSAGE).toErrorResponse()
+            is MethodNotAllowedException -> cause.toErrorResponse()
             is ConstraintViolationException -> {
                 val message = cause.constraintViolations.joinToString(". ") { it.message }
                 if (cause.constraintViolations.flatMap { it.propertyPath }
@@ -52,4 +57,12 @@ class ExceptionHandler {
 
             else -> InternalErrorException("$cause").toErrorResponse()
         }
+
+    // Spring serves HEAD for every GET mapping but does not list it in supportedMethods
+    private fun MethodNotAllowedException.toErrorResponse(): ResponseEntity<ProblemDetail> {
+        val allowedMethods = supportedMethods.let { if (HttpMethod.GET in it) it + HttpMethod.HEAD else it }
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+            .headers { it.allow = allowedMethods }
+            .body(body)
+    }
 }

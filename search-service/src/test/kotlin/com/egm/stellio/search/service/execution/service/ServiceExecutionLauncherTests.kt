@@ -8,6 +8,8 @@ import com.egm.stellio.search.service.registration.model.ServiceInformation
 import com.egm.stellio.search.service.registration.model.ServiceRegistration
 import com.egm.stellio.search.service.registration.service.ServiceRegistrationService
 import com.egm.stellio.shared.model.BadRequestDataException
+import com.egm.stellio.shared.support.WIREMOCK_URL
+import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.mapper
 import com.egm.stellio.shared.util.shouldFailWith
 import com.egm.stellio.shared.util.shouldSucceed
@@ -22,13 +24,13 @@ import com.github.tomakehurst.wiremock.client.WireMock.serverError
 import com.github.tomakehurst.wiremock.client.WireMock.stubFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpMethod
@@ -36,7 +38,6 @@ import org.springframework.test.context.ActiveProfiles
 import tools.jackson.databind.JsonNode
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, classes = [ServiceExecutionLauncher::class])
-@WireMockTest(httpPort = 8091)
 @ActiveProfiles("test")
 class ServiceExecutionLauncherTests {
     private val serviceId = "urn:ngsi-ld:ServiceRegistration:sr3689".toUri()
@@ -206,7 +207,7 @@ class ServiceExecutionLauncherTests {
     ) =
         ServiceRegistration(
             id = serviceId,
-            endpoint = "http://localhost:8091/invoke".toUri(),
+            endpoint = "$WIREMOCK_URL/invoke".toUri(),
             endpointMethod = endpointMethod,
             entities = listOf(EntityInfo(types = listOf("Light"))),
             serviceInformation = ServiceInformation(
@@ -214,4 +215,10 @@ class ServiceExecutionLauncherTests {
                 input = inputSchema
             )
         )
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
+    }
 }

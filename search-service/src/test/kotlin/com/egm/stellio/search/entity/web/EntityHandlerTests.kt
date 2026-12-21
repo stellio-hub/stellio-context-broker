@@ -16,6 +16,7 @@ import com.egm.stellio.search.entity.service.EntityQueryService
 import com.egm.stellio.search.entity.service.EntityService
 import com.egm.stellio.search.entity.service.LinkedEntityService
 import com.egm.stellio.shared.config.ApplicationProperties
+import com.egm.stellio.shared.config.FirewallConfig
 import com.egm.stellio.shared.model.AccessDeniedException
 import com.egm.stellio.shared.model.AlreadyExistsException
 import com.egm.stellio.shared.model.BadRequestDataException
@@ -39,6 +40,7 @@ import com.egm.stellio.shared.model.NGSILD_RELATIONSHIP_TYPE
 import com.egm.stellio.shared.model.NGSILD_TIME_TYPE
 import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.ResourceNotFoundException
+import com.egm.stellio.shared.queryparameter.LinkedEntityQuery.Companion.JoinType
 import com.egm.stellio.shared.queryparameter.PaginationQuery
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
@@ -46,8 +48,12 @@ import com.egm.stellio.shared.util.APIC_HEADER_LINK
 import com.egm.stellio.shared.util.AQUAC_HEADER_LINK
 import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.BEEHIVE_TERM
+import com.egm.stellio.shared.util.ErrorMessages.Entity.attributeNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityOrAttrsNotFoundMessage
+import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.UNKNOWN_PATH_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ORDER_BY_WITH_MATCHING_CSR_MESSAGE
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.INCOMING_TERM
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE
@@ -60,6 +66,7 @@ import com.egm.stellio.shared.util.buildContextLinkHeader
 import com.egm.stellio.shared.util.expandJsonLdEntity
 import com.egm.stellio.shared.util.loadAndExpandSampleData
 import com.egm.stellio.shared.util.loadSampleData
+import com.egm.stellio.shared.util.mapper
 import com.egm.stellio.shared.util.toUri
 import com.ninjasquad.springmockk.MockkBean
 import io.mockk.called
@@ -70,12 +77,16 @@ import io.mockk.mockkClass
 import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
+import org.springframework.context.annotation.Import
 import org.springframework.core.io.ClassPathResource
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
@@ -86,7 +97,9 @@ import org.springframework.http.ResponseEntity
 import org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.csrf
 import org.springframework.security.test.web.reactive.server.SecurityMockServerConfigurers.mockJwt
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.reactive.server.WebTestClient
+import tools.jackson.module.kotlin.readValue
 import java.lang.reflect.UndeclaredThrowableException
 import java.time.Instant
 import java.time.LocalDate
@@ -96,6 +109,7 @@ import java.time.ZonedDateTime
 
 @ActiveProfiles("test")
 @WebFluxTest(EntityHandler::class)
+@Import(FirewallConfig::class)
 @EnableConfigurationProperties(ApplicationProperties::class, SearchProperties::class)
 class EntityHandlerTests {
 
@@ -515,6 +529,24 @@ class EntityHandlerTests {
     }
 
     @Test
+    fun `get entity by id should return an array when join is flat and no linked entity is found`() = runTest {
+        initializeRetrieveEntityMocks()
+        coEvery {
+            entityQueryService.queryEntity(any())
+        } returns ExpandedEntity(loadSampleData("beehive_expanded.jsonld").deserializeAsMap()).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities/$beehiveId?join=flat")
+            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+            .exchange()
+            .expectStatus().isOk
+            .expectBody()
+            .jsonPath("$").isArray
+            .jsonPath("$.length()").isEqualTo(1)
+            .jsonPath("$[0].id").isEqualTo(beehiveId.toString())
+    }
+
+    @Test
     fun `get entity by id should correctly serialize temporal properties`() {
         initializeRetrieveEntityMocks()
         coEvery { entityQueryService.queryEntity(any()) } returns ExpandedEntity(
@@ -560,7 +592,7 @@ class EntityHandlerTests {
                     "value": "some value 2"
                 },
                 "@context" : [
-                     "http://localhost:8093/jsonld-contexts/apic-compound.jsonld"
+                     "http://stellio.test/jsonld-contexts/apic-compound.jsonld"
                 ]
             }
         """.trimIndent()
@@ -655,7 +687,7 @@ class EntityHandlerTests {
                     "connectsTo": {
                         "object": "urn:ngsi-ld:Beekeeper:Pascal"
                     },
-                    "@context": "http://localhost:8093/jsonld-contexts/apic-compound.jsonld"
+                    "@context": "http://stellio.test/jsonld-contexts/apic-compound.jsonld"
                 }
                 """.trimIndent()
             )
@@ -1579,6 +1611,51 @@ class EntityHandlerTests {
     }
 
     @Test
+    fun `get entities should return 400 if orderBy is used without local=true and some CSRs match the query`() {
+        coEvery { distributedEntityConsumptionService.hasMatchingCSRsForQuery(any()) } returns true
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&orderBy=id")
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.BAD_REQUEST_DATA.type.toString())
+            .jsonPath("$.title").isEqualTo(ORDER_BY_WITH_MATCHING_CSR_MESSAGE)
+
+        coVerify(exactly = 0) { entityQueryService.queryEntities(any()) }
+    }
+
+    @Test
+    fun `get entities should accept orderBy without local=true if no CSR matches the query`() {
+        initializeQueryEntitiesMocks()
+        coEvery { distributedEntityConsumptionService.hasMatchingCSRsForQuery(any()) } returns false
+        coEvery {
+            entityQueryService.queryEntities(any())
+        } returns Pair(emptyList<ExpandedEntity>(), 0).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&orderBy=id")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody().json("[]")
+    }
+
+    @Test
+    fun `get entities should accept orderBy with local=true without looking for matching CSRs`() {
+        initializeQueryEntitiesMocks()
+        coEvery {
+            entityQueryService.queryEntities(any())
+        } returns Pair(emptyList<ExpandedEntity>(), 0).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&orderBy=id&local=true")
+            .exchange()
+            .expectStatus().isOk
+            .expectBody().json("[]")
+
+        coVerify(exactly = 0) { distributedEntityConsumptionService.hasMatchingCSRsForQuery(any()) }
+    }
+
+    @Test
     fun `get entities should return 400 if required parameters are missing`() {
         webClient.get()
             .uri("/ngsi-ld/v1/entities")
@@ -1731,19 +1808,12 @@ class EntityHandlerTests {
     }
 
     @Test
-    fun `replace entity should return a 400 if entity id is not present in the path`() {
+    fun `replace entity should return a 405 if entity id is not present in the path`() {
         webClient.put()
             .uri("/ngsi-ld/v1/entities/")
             .exchange()
-            .expectStatus().isBadRequest
-            .expectBody().json(
-                """
-                {
-                    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
-                    "title": "Missing entity id when trying to replace an entity"
-                }
-                """.trimIndent()
-            )
+            .expectStatus().isEqualTo(HttpStatus.METHOD_NOT_ALLOWED)
+            .expectHeader().value(HttpHeaders.ALLOW) { assertAllowedMethods(it, "GET", "HEAD", "POST", "DELETE") }
     }
 
     @Test
@@ -2318,7 +2388,7 @@ class EntityHandlerTests {
     }
 
     @Test
-    fun `merge entity should return a 400 if entityId is missing`() {
+    fun `merge entity should return a 405 if entityId is missing`() {
         val jsonLdFile = ClassPathResource("/ngsild/aquac/fragments/DeadFishes_mergeEntity.json")
 
         webClient.patch()
@@ -2327,15 +2397,8 @@ class EntityHandlerTests {
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(jsonLdFile)
             .exchange()
-            .expectStatus().isBadRequest
-            .expectBody().json(
-                """
-                {
-                    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
-                    "title": "Missing entity id when trying to merge an entity"
-                }
-                """.trimIndent()
-            )
+            .expectStatus().isEqualTo(HttpStatus.METHOD_NOT_ALLOWED)
+            .expectHeader().value(HttpHeaders.ALLOW) { assertAllowedMethods(it, "GET", "HEAD", "POST", "DELETE") }
     }
 
     @Test
@@ -2991,4 +3054,418 @@ class EntityHandlerTests {
             .exchange()
             .expectStatus().isEqualTo(HttpStatus.MULTI_STATUS)
     }
+
+    private suspend fun mockEntityWithAttributes() {
+        initializeRetrieveEntityMocks()
+        val entity = """
+            {
+                "id": "$beehiveId",
+                "type": "$BEEHIVE_TERM",
+                "name": { "type": "Property", "value": "Eiffel Tower" },
+                "temperature": [
+                    {
+                        "type": "Property",
+                        "value": 22,
+                        "unitCode": "CEL",
+                        "observedAt": "2020-09-09T16:40:00.000Z"
+                    },
+                    { "type": "Property", "value": 23, "datasetId": "urn:ngsi-ld:Dataset:sensor" }
+                ],
+                "speed": { "type": "Property", "value": 55, "datasetId": "urn:ngsi-ld:Dataset:speedometer" },
+                "street": {
+                    "type": "LanguageProperty",
+                    "languageMap": { "fr": "Grand Place", "nl": "Grote Markt" }
+                },
+                "address": { "type": "Property", "value": { "streetAddress": "Champ de Mars" } },
+                "category": { "type": "Property", "value": ["monument", "tourism"] },
+                "managedBy": { "type": "Relationship", "object": "urn:ngsi-ld:Beekeeper:01" },
+                "@context": ["$APIC_COMPOUND_CONTEXT"]
+            }
+        """.trimIndent()
+        coEvery { entityQueryService.queryEntity(beehiveId) } returns expandJsonLdEntity(entity).right()
+    }
+
+    private fun retrieveAttribute(path: String, accept: MediaType = MediaType.APPLICATION_JSON) =
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities/$beehiveId/attrs/$path")
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .accept(accept)
+            .exchange()
+
+    @Test
+    fun `retrieve attribute should return the default instance with its sub-attributes`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("temperature")
+            .expectStatus().isOk
+            .expectHeader().contentType(MediaType.APPLICATION_JSON)
+            .expectHeader().valueEquals(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .expectBody().json(
+                """
+                {
+                    "type": "Property",
+                    "value": 22,
+                    "unitCode": "CEL",
+                    "observedAt": "2020-09-09T16:40:00.000Z"
+                }
+                """.trimIndent(),
+                JsonCompareMode.STRICT
+            )
+    }
+
+    @Test
+    fun `retrieve attribute should accept an expanded and URL-encoded attribute name`() = runTest {
+        mockEntityWithAttributes()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities/{entityId}/attrs/{attrId}", beehiveId, TEMPERATURE_IRI)
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .exchange()
+            .expectStatus().isOk
+            .expectBody().jsonPath("$.value").isEqualTo(22)
+    }
+
+    @Test
+    fun `retrieve attribute should include the context when JSON-LD is asked`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("name", JSON_LD_MEDIA_TYPE)
+            .expectStatus().isOk
+            .expectHeader().contentType(JSON_LD_MEDIA_TYPE)
+            .expectBody().json(
+                """
+                {
+                    "type": "Property",
+                    "value": "Eiffel Tower",
+                    "@context": "$APIC_COMPOUND_CONTEXT"
+                }
+                """.trimIndent(),
+                JsonCompareMode.STRICT
+            )
+    }
+
+    @Test
+    fun `retrieve attribute should return the instance matching the datasetId`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("speed?datasetId=urn:ngsi-ld:Dataset:speedometer")
+            .expectStatus().isOk
+            .expectBody().json(
+                """
+                { "type": "Property", "value": 55, "datasetId": "urn:ngsi-ld:Dataset:speedometer" }
+                """.trimIndent(),
+                JsonCompareMode.STRICT
+            )
+    }
+
+    @Test
+    fun `retrieve attribute should return the default instance when datasetId is @none`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("temperature?datasetId=@none")
+            .expectStatus().isOk
+            .expectBody().jsonPath("$.value").isEqualTo(22)
+    }
+
+    @Test
+    fun `retrieve attribute should return 404 when there is no default instance and no datasetId`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("speed")
+            .expectStatus().isNotFound
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.RESOURCE_NOT_FOUND.type.toString())
+    }
+
+    @Test
+    fun `retrieve attribute should return 404 when no instance matches the datasetId`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("temperature?datasetId=urn:ngsi-ld:Dataset:unknown")
+            .expectStatus().isNotFound
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.RESOURCE_NOT_FOUND.type.toString())
+    }
+
+    @Test
+    fun `retrieve attribute should return 404 when the attribute does not exist`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("unknown")
+            .expectStatus().isNotFound
+            .expectBody().json(
+                """
+                {
+                    "type": "${ErrorType.RESOURCE_NOT_FOUND.type}",
+                    "title": "${attributeNotFoundMessage("unknown", beehiveId)}"
+                }
+                """.trimIndent()
+            )
+    }
+
+    @Test
+    fun `retrieve attribute should return 404 when the entity does not exist`() {
+        coEvery {
+            entityQueryService.queryEntity(any())
+        } returns ResourceNotFoundException(entityNotFoundMessage(beehiveId)).left()
+
+        retrieveAttribute("name")
+            .expectStatus().isNotFound
+            .expectBody().jsonPath("$.title").isEqualTo(entityNotFoundMessage(beehiveId))
+    }
+
+    @Test
+    fun `retrieve attribute should return 400 when the entity id is not a valid URI`() {
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities/invalidUri/attrs/name")
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.BAD_REQUEST_DATA.type.toString())
+    }
+
+    @Test
+    fun `retrieve attribute should return the attribute when the entity has the asked type`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("name?type=$BEEHIVE_TERM")
+            .expectStatus().isOk
+            .expectBody().jsonPath("$.value").isEqualTo("Eiffel Tower")
+    }
+
+    @Test
+    fun `retrieve attribute should return 404 when the entity does not have the asked type`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("name?type=Vehicle")
+            .expectStatus().isNotFound
+            .expectBody().jsonPath("$.title").isEqualTo(entityNotFoundMessage(beehiveId))
+    }
+
+    @Test
+    fun `retrieve attribute should return a LanguageProperty in the language asked`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("street?lang=fr")
+            .expectStatus().isOk
+            .expectBody().json(
+                """
+                { "type": "Property", "value": "Grand Place", "lang": "fr" }
+                """.trimIndent(),
+                JsonCompareMode.STRICT
+            )
+    }
+
+    @Test
+    fun `retrieve attribute should inline the linked entity when join is inline`() = runTest {
+        mockEntityWithAttributes()
+        val compactedEntity = slot<CompactedEntity>()
+        coEvery {
+            linkedEntityService.processLinkedEntities(capture(compactedEntity), any(), any())
+        } answers {
+            val managedBy = compactedEntity.captured["managedBy"] as Map<*, *>
+            val inlined = managedBy + ("entity" to mapOf("id" to "urn:ngsi-ld:Beekeeper:01", "type" to "Beekeeper"))
+            (listOf(compactedEntity.captured + ("managedBy" to inlined)) to emptyList<NGSILDWarning>()).right()
+        }
+
+        retrieveAttribute("managedBy?join=inline&joinLevel=2")
+            .expectStatus().isOk
+            .expectBody().json(
+                """
+                {
+                    "type": "Relationship",
+                    "object": "urn:ngsi-ld:Beekeeper:01",
+                    "entity": { "id": "urn:ngsi-ld:Beekeeper:01", "type": "Beekeeper" }
+                }
+                """.trimIndent(),
+                JsonCompareMode.STRICT
+            )
+
+        coVerify {
+            linkedEntityService.processLinkedEntities(
+                any<CompactedEntity>(),
+                match { it.linkedEntityQuery?.join == JoinType.INLINE && it.linkedEntityQuery?.joinLevel == 2u },
+                any()
+            )
+        }
+    }
+
+    @Test
+    fun `retrieve attribute should return 400 when join is flat`() {
+        retrieveAttribute("managedBy?join=flat")
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.title").isEqualTo(FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE)
+    }
+
+    @Test
+    fun `retrieve attribute should return 501 when entityMap is asked`() {
+        retrieveAttribute("name?entityMap=true")
+            .expectStatus().isEqualTo(HttpStatus.NOT_IMPLEMENTED)
+    }
+
+    @Test
+    fun `retrieve attribute value should return the value of each kind of attribute`() = runTest {
+        mockEntityWithAttributes()
+
+        listOf(
+            "name/value" to "\"Eiffel Tower\"",
+            "temperature/value" to "22",
+            "address/value" to """{ "streetAddress": "Champ de Mars" }""",
+            "category/value" to """["monument", "tourism"]""",
+            "street/value" to """{ "fr": "Grand Place", "nl": "Grote Markt" }""",
+            "street/value?lang=nl" to "\"Grote Markt\"",
+            "managedBy/value" to "\"urn:ngsi-ld:Beekeeper:01\""
+        ).forEach { (path, expectedValue) ->
+            retrieveAttribute(path)
+                .expectStatus().isOk
+                .expectBody().json(expectedValue, JsonCompareMode.STRICT)
+        }
+    }
+
+    @Test
+    fun `retrieve attribute value should answer application json even when JSON-LD is asked`() = runTest {
+        mockEntityWithAttributes()
+
+        retrieveAttribute("address/value", JSON_LD_MEDIA_TYPE)
+            .expectStatus().isOk
+            .expectHeader().contentType(MediaType.APPLICATION_JSON)
+            .expectHeader().valueEquals(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .expectBody().json("""{ "streetAddress": "Champ de Mars" }""", JsonCompareMode.STRICT)
+    }
+
+    @Test
+    fun `retrieve attribute value should return 404 when there is no default instance and no datasetId`() =
+        runTest {
+            mockEntityWithAttributes()
+
+            retrieveAttribute("speed/value")
+                .expectStatus().isNotFound
+        }
+
+    @Test
+    fun `retrieve attribute value should return 400 when join is asked`() {
+        retrieveAttribute("managedBy/value?join=inline")
+            .expectStatus().isBadRequest
+    }
+
+    @Test
+    fun `get on an unmapped path should return a 404 ResourceNotFound`() {
+        retrieveAttribute("name/unknown")
+            .expectStatus().isNotFound
+            .expectBody().json(
+                """
+                {
+                    "type": "${ErrorType.RESOURCE_NOT_FOUND.type}",
+                    "title": "$UNKNOWN_PATH_MESSAGE"
+                }
+                """.trimIndent()
+            )
+    }
+
+    @Test
+    fun `set attribute value should return a 204 and pass the parsed value and parameters to the service`() {
+        coEvery {
+            entityService.setAttributeValue(any(), any(), any(), any(), any(), any(), any())
+        } returns Unit.right()
+
+        setAttributeValue(
+            "datasetId=urn:ngsi-ld:Dataset:01&observedAt=2025-06-01T12:00:00Z&type=BeeHive",
+            """{ "min": 1, "max": 2 }"""
+        ).expectStatus().isNoContent
+
+        coVerify {
+            entityService.setAttributeValue(
+                beehiveId,
+                INCOMING_TERM,
+                mapOf("min" to 1, "max" to 2),
+                APIC_COMPOUND_CONTEXTS,
+                "urn:ngsi-ld:Dataset:01".toUri(),
+                ZonedDateTime.parse("2025-06-01T12:00:00Z"),
+                BEEHIVE_IRI
+            )
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["\"a string\"", "12.5", "true", "[1, 2]", "null"])
+    fun `set attribute value should pass any JSON value to the service`(body: String) {
+        coEvery {
+            entityService.setAttributeValue(any(), any(), any(), any(), any(), any(), any())
+        } returns Unit.right()
+
+        setAttributeValue(body = body).expectStatus().isNoContent
+
+        coVerify {
+            entityService.setAttributeValue(
+                beehiveId,
+                INCOMING_TERM,
+                mapper.readValue<Any?>(body),
+                any(),
+                any(),
+                any(),
+                any()
+            )
+        }
+    }
+
+    @Test
+    fun `set attribute value should select the default instance when datasetId is @none`() {
+        coEvery {
+            entityService.setAttributeValue(any(), any(), any(), any(), any(), any(), any())
+        } returns Unit.right()
+
+        setAttributeValue("datasetId=@none").expectStatus().isNoContent
+
+        coVerify {
+            entityService.setAttributeValue(beehiveId, INCOMING_TERM, 12, any(), null, null, null)
+        }
+    }
+
+    @Test
+    fun `set attribute value should return a 400 InvalidRequest if the body is not valid JSON`() {
+        setAttributeValue(body = """{"oops""")
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.INVALID_REQUEST.type.toString())
+    }
+
+    @Test
+    fun `set attribute value should return a 400 BadRequestData if the observedAt parameter is not a date`() {
+        setAttributeValue("observedAt=yesterday")
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.BAD_REQUEST_DATA.type.toString())
+    }
+
+    @Test
+    fun `set attribute value should return a 400 BadRequestData if the attribute name is not valid`() {
+        webClient.put()
+            .uri("/ngsi-ld/v1/entities/$beehiveId/attrs/in(valid/value")
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("12")
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.BAD_REQUEST_DATA.type.toString())
+    }
+
+    @Test
+    fun `set attribute value should return a 501 if the local parameter is given`() {
+        setAttributeValue("local=true").expectStatus().isEqualTo(HttpStatus.NOT_IMPLEMENTED)
+    }
+
+    @Test
+    fun `set attribute value should return a 404 if the service does not find the attribute`() {
+        coEvery {
+            entityService.setAttributeValue(any(), any(), any(), any(), any(), any(), any())
+        } returns ResourceNotFoundException("not found").left()
+
+        setAttributeValue().expectStatus().isNotFound
+    }
+
+    private fun setAttributeValue(queryParams: String = "", body: String = "12") =
+        webClient.put()
+            .uri("/ngsi-ld/v1/entities/$beehiveId/attrs/$INCOMING_TERM/value?$queryParams")
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(body)
+            .exchange()
+
+    private fun assertAllowedMethods(allowHeader: String, vararg expectedMethods: String) =
+        assertEquals(expectedMethods.toSet(), allowHeader.split(",").map { it.trim() }.toSet())
 }

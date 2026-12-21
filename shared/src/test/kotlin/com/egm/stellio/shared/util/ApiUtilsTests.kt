@@ -33,7 +33,7 @@ class ApiUtilsTests {
     ).build()
 
     private val applicationProperties = mockk<ApplicationProperties> {
-        every { contexts.core } returns "http://localhost:8093/jsonld-contexts/ngsi-ld-core-context-v1.9.jsonld"
+        every { contexts.core } returns "http://stellio.test/jsonld-contexts/ngsi-ld-core-context-v1.9.jsonld"
     }
 
     @Test
@@ -424,5 +424,18 @@ class ApiUtilsTests {
             },
             { fail("it should not have validated the idPattern") }
         )
+    }
+
+    @Test
+    fun `parseTypeSelection should accept a missing type selection`() {
+        parseTypeSelection(null, NGSILD_TEST_CORE_CONTEXTS).shouldSucceedWith { assertNull(it) }
+    }
+
+    @Test
+    fun `parseTypeSelection should return a BadRequestData error when type selection is invalid`() {
+        parseTypeSelection("(BeeHive", NGSILD_TEST_CORE_CONTEXTS).shouldFail {
+            assertInstanceOf(BadRequestDataException::class.java, it)
+            assertEquals("Invalid type selection: '(BeeHive'", it.message)
+        }
     }
 }

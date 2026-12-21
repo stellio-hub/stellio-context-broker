@@ -1,9 +1,12 @@
 package com.egm.stellio.search.entity.web
 
+import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.left
 import arrow.core.raise.either
+import arrow.core.raise.ensure
 import arrow.core.right
+import com.egm.stellio.search.csr.model.NGSILDWarning
 import com.egm.stellio.search.csr.model.addWarnings
 import com.egm.stellio.search.csr.service.DistributedEntityConsumptionService
 import com.egm.stellio.search.csr.service.DistributedEntityProvisionService
@@ -15,19 +18,28 @@ import com.egm.stellio.search.entity.util.composeEntitiesQueryFromGet
 import com.egm.stellio.search.entity.util.validateMinimalPurgeEntitiesParameters
 import com.egm.stellio.search.entity.util.validateMinimalQueryEntitiesParameters
 import com.egm.stellio.shared.config.ApplicationProperties
+import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.BadRequestDataException
+import com.egm.stellio.shared.model.CompactedAttributeInstance
+import com.egm.stellio.shared.model.ExpandedEntity
+import com.egm.stellio.shared.model.JSONLD_CONTEXT_KW
+import com.egm.stellio.shared.model.JSONLD_ID_KW
+import com.egm.stellio.shared.model.JSONLD_NONE_KW
 import com.egm.stellio.shared.model.NGSILD_ALL_ENTITIES
 import com.egm.stellio.shared.model.NGSILD_LOCAL
 import com.egm.stellio.shared.model.NgsiLdDataRepresentation.Companion.parseRepresentations
 import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.model.applyDatasetView
+import com.egm.stellio.shared.model.areTypesInSelection
 import com.egm.stellio.shared.model.filterAttributes
 import com.egm.stellio.shared.model.filterPickAndOmit
 import com.egm.stellio.shared.model.getRootAttributesToOmit
 import com.egm.stellio.shared.model.getRootAttributesToPick
+import com.egm.stellio.shared.model.getTypeAndValue
 import com.egm.stellio.shared.model.toFinalRepresentation
 import com.egm.stellio.shared.model.toNgsiLdEntity
 import com.egm.stellio.shared.queryparameter.AllowedParameters
+import com.egm.stellio.shared.queryparameter.LinkedEntityQuery.Companion.JoinType
 import com.egm.stellio.shared.queryparameter.OptionsValue
 import com.egm.stellio.shared.queryparameter.QP
 import com.egm.stellio.shared.queryparameter.QueryParameter
@@ -35,28 +47,38 @@ import com.egm.stellio.shared.util.ConciseRepresentationUtils.normalizeAttribute
 import com.egm.stellio.shared.util.ConciseRepresentationUtils.normalizeEntityFragment
 import com.egm.stellio.shared.util.ErrorMessages.Entity.ENTITY_ID_MISMATCH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Entity.attributeNotFoundMessage
+import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ORDER_BY_WITH_MATCHING_CSR_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidDateParameterMessage
 import com.egm.stellio.shared.util.GEO_JSON_CONTENT_TYPE
 import com.egm.stellio.shared.util.JSON_LD_CONTENT_TYPE
 import com.egm.stellio.shared.util.JSON_MERGE_PATCH_CONTENT_TYPE
 import com.egm.stellio.shared.util.JsonLdUtils.compactEntities
 import com.egm.stellio.shared.util.JsonLdUtils.compactEntity
+import com.egm.stellio.shared.util.JsonLdUtils.compactTerm
 import com.egm.stellio.shared.util.JsonLdUtils.expandAttribute
 import com.egm.stellio.shared.util.JsonLdUtils.expandAttributes
 import com.egm.stellio.shared.util.JsonLdUtils.expandJsonLdEntity
 import com.egm.stellio.shared.util.JsonLdUtils.expandJsonLdTerm
+import com.egm.stellio.shared.util.JsonUtils.deserializeValue
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
 import com.egm.stellio.shared.util.buildQueryResponse
+import com.egm.stellio.shared.util.checkNameIsNgsiLdSupported
 import com.egm.stellio.shared.util.extractPayloadAndContexts
 import com.egm.stellio.shared.util.getApplicableMediaType
 import com.egm.stellio.shared.util.getContextFromLinkHeaderOrDefault
-import com.egm.stellio.shared.util.missingPathErrorResponse
+import com.egm.stellio.shared.util.mapper
 import com.egm.stellio.shared.util.parseAttrsParameter
 import com.egm.stellio.shared.util.parseTimeParameter
+import com.egm.stellio.shared.util.parseTypeSelection
 import com.egm.stellio.shared.util.prepareGetSuccessResponseHeaders
 import com.egm.stellio.shared.util.toUri
 import com.egm.stellio.shared.web.BaseHandler
+import kotlinx.coroutines.reactive.awaitFirst
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.MediaType.APPLICATION_JSON_VALUE
 import org.springframework.http.ResponseEntity
 import org.springframework.util.MultiValueMap
@@ -144,7 +166,7 @@ class EntityHandler(
         val (body, contexts) =
             extractPayloadAndContexts(requestBody, httpHeaders, applicationProperties.contexts.core).bind()
         val observedAt = queryParams.getFirst(QueryParameter.OBSERVED_AT.key)
-            ?.parseTimeParameter("'observedAt' parameter is not a valid date")
+            ?.parseTimeParameter(invalidDateParameterMessage(QP.OBSERVED_AT.key))
             ?.getOrElse { return@either BadRequestDataException(it).left().bind<ResponseEntity<*>>() }
         val expandedAttributes = expandAttributes(normalizeEntityFragment(body), contexts)
 
@@ -158,10 +180,6 @@ class EntityHandler(
         { it.toErrorResponse() },
         { it }
     )
-
-    @PatchMapping("/", "")
-    fun handleMissingEntityIdOnMerge(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing entity id when trying to merge an entity")
 
     /**
      * Implements TS 104 176 §7.3.3.3 - Replace Entity
@@ -207,10 +225,6 @@ class EntityHandler(
             { it }
         )
 
-    @PutMapping("/", "")
-    fun handleMissingEntityIdOnReplace(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing entity id when trying to replace an entity")
-
     /**
      * Implements TS 104 176 §7.2.3.1 - Query Entities
      */
@@ -237,6 +251,11 @@ class EntityHandler(
         val contexts = getContextFromLinkHeaderOrDefault(httpHeaders, applicationProperties.contexts.core).bind()
         val entitiesQuery = composeEntitiesQueryFromGet(applicationProperties.pagination, queryParams, contexts).bind()
             .validateMinimalQueryEntitiesParameters().bind()
+        // TS 104 175 §10.4.3.4: the execution is only distributed when some CSRs match the query
+        ensure(
+            entitiesQuery.local || entitiesQuery.ordering.orderBy.isEmpty() ||
+                !distributedEntityConsumptionService.hasMatchingCSRsForQuery(entitiesQuery)
+        ) { BadRequestDataException(ORDER_BY_WITH_MATCHING_CSR_MESSAGE) }
 
         val (localEntities, localCount) = either {
             val (expandedEntities, count) = entityQueryService.queryEntities(entitiesQuery).bind()
@@ -353,7 +372,8 @@ class EntityHandler(
 
         prepareGetSuccessResponseHeaders(mediaType, contexts)
             .let {
-                val body = if (finalEntities.size == 1)
+                // TS 104 175 §7.7.3: a flattened retrieval always answers an array of Entities
+                val body = if (finalEntities.size == 1 && entitiesQuery.linkedEntityQuery?.join != JoinType.FLAT)
                     serializeObject(finalEntities[0].toFinalRepresentation(ngsiLdDataRepresentation))
                 else
                     serializeObject(finalEntities.toFinalRepresentation(ngsiLdDataRepresentation))
@@ -465,10 +485,6 @@ class EntityHandler(
         { it }
     )
 
-    @PostMapping("/attrs")
-    fun handleMissingEntityIdOnAttributeAppend(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing entity id when trying to append attribute")
-
     /**
      * Implements TS 104 176 §7.4.3.2 - Update Entity Attributes
      *
@@ -498,10 +514,6 @@ class EntityHandler(
         { it.toErrorResponse() },
         { it }
     )
-
-    @PatchMapping("/attrs")
-    fun handleMissingAttributeOnAttributeUpdate(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing attribute id when trying to update an attribute")
 
     /**
      * Implements TS 104 176 §7.5.3.2 - Partial Attribute Update
@@ -537,10 +549,6 @@ class EntityHandler(
         { it }
     )
 
-    @PatchMapping("/attrs/{attrId}")
-    fun handleMissingAttributeOnPartialAttributeUpdate(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing attribute id when trying to partially update an attribute")
-
     /**
      * Implements TS 104 176 §7.5.3.4 - Delete Entity Attribute
      */
@@ -574,10 +582,6 @@ class EntityHandler(
         { it }
     )
 
-    @DeleteMapping("/attrs/{attrId}")
-    fun handleMissingEntityIdOrAttributeOnDeleteAttribute(): ResponseEntity<*> =
-        missingPathErrorResponse("Missing entity id or attribute id when trying to delete an attribute")
-
     /**
      * Implements TS 104 176 §7.5.3.3 - Replace Attribute
      */
@@ -606,4 +610,142 @@ class EntityHandler(
         { it.toErrorResponse() },
         { it }
     )
+
+    /**
+     * Implements TS 104 176 §7.6.3.2 - Set Attribute Value
+     *
+     * The body is a value only Attribute fragment, which may be a JSON primitive that cannot carry a @context, so the
+     * context is always taken from the Link header.
+     */
+    @PutMapping("/{entityId}/attrs/{attrId}/value", consumes = [APPLICATION_JSON_VALUE, JSON_LD_CONTENT_TYPE])
+    suspend fun setAttributeValue(
+        @RequestHeader httpHeaders: HttpHeaders,
+        @PathVariable entityId: URI,
+        @PathVariable attrId: String,
+        @RequestBody requestBody: Mono<String>,
+        @AllowedParameters(
+            implemented = [QP.DATASET_ID, QP.OBSERVED_AT, QP.TYPE],
+            notImplemented = [QP.LOCAL, QP.VIA]
+        )
+        @RequestParam queryParams: MultiValueMap<String, String>
+    ): ResponseEntity<*> = either {
+        attrId.checkNameIsNgsiLdSupported().bind()
+        val contexts = getContextFromLinkHeaderOrDefault(httpHeaders, applicationProperties.contexts.core).bind()
+        val value = deserializeValue(requestBody.awaitFirst()).bind()
+        val datasetId = queryParams.getFirst(QP.DATASET_ID.key)?.takeIf { it != JSONLD_NONE_KW }?.toUri()
+        val observedAt = queryParams.getFirst(QP.OBSERVED_AT.key)
+            ?.parseTimeParameter(invalidDateParameterMessage(QP.OBSERVED_AT.key))
+            ?.getOrElse { raise(BadRequestDataException(it)) }
+        val typeSelection = parseTypeSelection(queryParams.getFirst(QP.TYPE.key), contexts).bind()
+
+        entityService.setAttributeValue(entityId, attrId, value, contexts, datasetId, observedAt, typeSelection).bind()
+
+        ResponseEntity.status(HttpStatus.NO_CONTENT).build<String>()
+    }.fold(
+        { it.toErrorResponse() },
+        { it }
+    )
+
+    /**
+     * Implements TS 104 176 §7.5.3.1 - Retrieve Attribute Value (Attribute fragment)
+     */
+    @GetMapping("/{entityId}/attrs/{attrId}", produces = [APPLICATION_JSON_VALUE, JSON_LD_CONTENT_TYPE])
+    suspend fun retrieveAttribute(
+        @RequestHeader httpHeaders: HttpHeaders,
+        @PathVariable entityId: URI,
+        @PathVariable attrId: String,
+        @AllowedParameters(
+            implemented = [QP.DATASET_ID, QP.LANG, QP.TYPE, QP.JOIN, QP.JOIN_LEVEL],
+            notImplemented = [QP.ENTITY_MAP]
+        )
+        @RequestParam queryParams: MultiValueMap<String, String>
+    ): ResponseEntity<*> = either {
+        val mediaType = getApplicableMediaType(httpHeaders).bind()
+        val (fragment, contexts, warnings) =
+            retrieveCompactedAttribute(entityId, attrId, httpHeaders, queryParams, mediaType).bind()
+
+        prepareGetSuccessResponseHeaders(mediaType, contexts)
+            .body(serializeObject(fragment))
+            .addWarnings(warnings)
+    }.fold(
+        { it.toErrorResponse() },
+        { it }
+    )
+
+    /**
+     * Implements TS 104 176 §7.6.3.1 - Retrieve Attribute Value (value only Attribute fragment)
+     *
+     * Always answers with application/json (and the context in the Link header), even if application/ld+json is
+     * asked, since a value only fragment may be a JSON primitive that cannot carry a @context.
+     */
+    @GetMapping("/{entityId}/attrs/{attrId}/value", produces = [APPLICATION_JSON_VALUE, JSON_LD_CONTENT_TYPE])
+    suspend fun retrieveAttributeValue(
+        @RequestHeader httpHeaders: HttpHeaders,
+        @PathVariable entityId: URI,
+        @PathVariable attrId: String,
+        @AllowedParameters(
+            implemented = [QP.DATASET_ID, QP.LANG, QP.TYPE],
+            notImplemented = [QP.ENTITY_MAP]
+        )
+        @RequestParam queryParams: MultiValueMap<String, String>
+    ): ResponseEntity<*> = either {
+        val (fragment, contexts, warnings) =
+            retrieveCompactedAttribute(entityId, attrId, httpHeaders, queryParams, MediaType.APPLICATION_JSON).bind()
+
+        prepareGetSuccessResponseHeaders(MediaType.APPLICATION_JSON, contexts)
+            // the value of a JsonProperty may be null, hence the use of the mapper
+            .body(mapper.writeValueAsString(fragment.getTypeAndValue().second))
+            .addWarnings(warnings)
+    }.fold(
+        { it.toErrorResponse() },
+        { it }
+    )
+
+    private data class RetrievedAttribute(
+        val fragment: CompactedAttributeInstance,
+        val contexts: List<String>,
+        val warnings: List<NGSILDWarning>
+    )
+
+    private suspend fun retrieveCompactedAttribute(
+        entityId: URI,
+        attrId: String,
+        httpHeaders: HttpHeaders,
+        queryParams: MultiValueMap<String, String>,
+        mediaType: MediaType
+    ): Either<APIException, RetrievedAttribute> = either {
+        val contexts = getContextFromLinkHeaderOrDefault(httpHeaders, applicationProperties.contexts.core).bind()
+        val entitiesQuery = composeEntitiesQueryFromGet(applicationProperties.pagination, queryParams, contexts).bind()
+        ensure(entitiesQuery.linkedEntityQuery?.join != JoinType.FLAT) {
+            BadRequestDataException(FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE)
+        }
+        val ngsiLdDataRepresentation = parseRepresentations(queryParams, mediaType).bind()
+        val expandedAttrId = expandJsonLdTerm(attrId, contexts)
+        val datasetId = queryParams.getFirst(QP.DATASET_ID.key)?.takeIf { it != JSONLD_NONE_KW }?.toUri()
+
+        val expandedEntity = entityQueryService.queryEntity(entityId).bind()
+        entitiesQuery.typeSelection?.let {
+            ensure(areTypesInSelection(expandedEntity.types, it)) {
+                ResourceNotFoundException(entityNotFoundMessage(entityId))
+            }
+        }
+        val attributeInstance = expandedEntity.getAttribute(expandedAttrId, datasetId)
+            ?: raise(ResourceNotFoundException(attributeNotFoundMessage(attrId, entityId)))
+
+        val entityWithAttribute = ExpandedEntity(
+            mapOf(JSONLD_ID_KW to expandedEntity.id, expandedAttrId to listOf(attributeInstance))
+        )
+        val (entities, warnings) = linkedEntityService.processLinkedEntities(
+            compactEntity(entityWithAttribute, contexts),
+            entitiesQuery,
+            httpHeaders
+        ).bind()
+        val finalEntity = entities.first().toFinalRepresentation(ngsiLdDataRepresentation)
+
+        val fragment = finalEntity[compactTerm(expandedAttrId, contexts)] as CompactedAttributeInstance
+        val fragmentWithContext = finalEntity[JSONLD_CONTEXT_KW]?.let { fragment + (JSONLD_CONTEXT_KW to it) }
+            ?: fragment
+
+        RetrievedAttribute(fragmentWithContext, contexts, warnings)
+    }
 }

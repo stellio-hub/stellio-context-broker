@@ -1,6 +1,8 @@
 package com.egm.stellio.shared.util
 
-const val EGM_TEST_BASE_CONTEXT_URL = "http://localhost:8093/jsonld-contexts"
+import com.egm.stellio.shared.support.CONTEXTS_HOST
+
+const val EGM_TEST_BASE_CONTEXT_URL = "http://$CONTEXTS_HOST/jsonld-contexts"
 const val NGSILD_TEST_CORE_CONTEXT = "$EGM_TEST_BASE_CONTEXT_URL/ngsi-ld-core-context-v1.9.jsonld"
 val NGSILD_TEST_CORE_CONTEXTS = listOf(NGSILD_TEST_CORE_CONTEXT)
 

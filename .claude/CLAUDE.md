@@ -18,9 +18,3 @@ For any non-trivial change, run `/implement <feature>` (15-step checklist). PRs 
 
 Jib builds two platform targets: `linux/amd64` and `linux/arm64`. If you add any native dependency (JNI,
 platform-specific binary), verify that both platform builds pass before merging.
-
-### Gradle parallelism caveat
-
-Integration tests that use `JsonLdContextServerExtension` (WireMock-backed JSON-LD context server) must not run in
-parallel within the same JVM. That is why `gradle.properties` sets `org.gradle.workers.max=1`. Do not remove this
-constraint without verifying that the extension supports concurrent instances.

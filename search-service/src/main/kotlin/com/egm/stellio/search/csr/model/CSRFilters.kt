@@ -6,8 +6,8 @@ import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.EntityTypeSelection
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.queryparameter.QueryParameter
-import com.egm.stellio.shared.util.expandTypeSelection
 import com.egm.stellio.shared.util.parseAttrsParameter
+import com.egm.stellio.shared.util.parseTypeSelection
 import com.egm.stellio.shared.util.toListOfUri
 import com.egm.stellio.shared.util.toTypeSelection
 import com.egm.stellio.shared.util.validateIdPattern
@@ -56,7 +56,7 @@ open class CSRFilters( // we should use a combination of EntitiesQuery TemporalQ
             contexts: List<String>
         ): Either<APIException, CSRFilters> = either {
             val ids = queryParams.getFirst(QueryParameter.ID.key)?.split(",").orEmpty().toListOfUri().toSet()
-            val typeSelection = expandTypeSelection(queryParams.getFirst(QueryParameter.TYPE.key), contexts)
+            val typeSelection = parseTypeSelection(queryParams.getFirst(QueryParameter.TYPE.key), contexts).bind()
             val idPattern = validateIdPattern(queryParams.getFirst(QueryParameter.ID_PATTERN.key)).bind()
             val attrs = parseAttrsParameter(queryParams.getFirst(QueryParameter.ATTRS.key), contexts).bind()
 

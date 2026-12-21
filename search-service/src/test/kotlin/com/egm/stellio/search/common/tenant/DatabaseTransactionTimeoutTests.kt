@@ -10,6 +10,8 @@ import com.egm.stellio.shared.model.InternalErrorException
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -26,11 +28,25 @@ import java.util.UUID
 @Import(DatabaseTransactionTimeoutTests.TimeoutTestConfiguration::class)
 class DatabaseTransactionTimeoutTests : WithTimescaleContainer, WithKafkaContainer() {
 
+    companion object {
+        private const val POSTGRES_17_VERSION_NUM = 170000
+    }
+
     @Autowired
     private lateinit var databaseTimeoutTestService: DatabaseTimeoutTestService
 
     @Autowired
     private lateinit var databaseClient: DatabaseClient
+
+    // transaction_timeout only exists since PostgreSQL 17, it is disabled when running against older versions
+    @BeforeEach
+    fun checkTransactionTimeoutIsSupported() = runTest {
+        val serverVersionNum = databaseClient.sql("SHOW server_version_num")
+            .map { row -> row.get(0, String::class.java)?.toIntOrNull() ?: 0 }
+            .one()
+            .awaitSingleOrNull() ?: 0
+        assumeTrue(serverVersionNum >= POSTGRES_17_VERSION_NUM)
+    }
 
     @Test
     fun `runSlowQuery should return a gateway timeout when the transaction times out`() = runTest {

@@ -37,6 +37,38 @@ Currently, the following events are flowing inside the platform:
 
 One core principle of the event model is that an event is atomic, i.e., it contains only one operation. So, for instance, if 2 attributes are added to an entity, 2 events will be propagated.
 
+The only exception is the deletion of all the instances of an attribute (Delete Attribute with `deleteAll=true`, or
+deletion of an entity having a multi-instance attribute): it is propagated as a single `ATTRIBUTE_DELETE` event holding
+all the deleted instances, so that it gives a single notification.
+
+### Delivery of entity events
+
+Entity events are published by `search-service` only once the database transaction of the operation has committed,
+in commit order. An operation that fails or is rolled back publishes no event.
+
+`search-service` probes Kafka every few seconds (by default, every 5 seconds). Kafka is detected as unavailable
+when the cluster can't be reached, when a partition of the `cim.entity._CatchAll` topic has no leader or fewer
+in-sync replicas than `min.insync.replicas`, or when `search-service` is not allowed to publish to the topic. While
+it is, write operations behave according to `search.on-kafka-unavailable`:
+
+- `warn` (default): the write is stored and the response carries an `NGSILD-Warning` header
+  (`199 stellio "The event broker is unavailable, notifications for this request may not be sent"`). Its events are
+  queued and sent once Kafka is back, within the limits described below
+- `fail`: the write is rejected with a `500 InternalError` and nothing is stored, so that no write is accepted
+  without its events
+
+Read operations are not affected.
+
+The Kafka producer waits for and retries a send for up to 10 minutes, which covers short outages and the few seconds needed to
+detect a longer one. Events can still be lost in two cases, each one logged as an `ERROR` with the entity id, tenant
+and event type:
+
+- Kafka stays unavailable longer than the retry period: the events queued during the outage (with `fail`, only
+  those written just before the outage was detected)
+- the queue of events waiting to be sent is full (`search.entity-events-queue-capacity`, 20000 events by default),
+  which only happens during a long outage
+- `search-service` stops or crashes while events are waiting to be sent
+
 ### Types and structure of events
 
 Below is the list of supported events, accompanied by a sample payload (for ease of reading, the payloads presented
@@ -113,6 +145,23 @@ are JSON-LD compacted, but when sent by Stellio, they are JSON-LD expanded):
 }
 ```
 
+- Deletion of all the instances of an attribute (`deleteAll=true`): `datasetId` is absent, `previousPayload` is the
+  list of the previous payloads of all the deleted instances, and `updatedEntity` holds one NGSI-LD Null instance per
+  deleted instance
+
+```json
+{
+    "tenantName": "urn:ngsi-ld:tenant:stellio",
+    "entityId": "urn:ngsi-ld:Vehicle:A4567",
+    "entityTypes": ["https://vocab.egm.io/Vehicle"],
+    "attributeName": "https://vocab.egm.io/speed",
+    "previousPayload": "[{ \"value\":57 }, { \"value\":56, \"datasetId\": \"urn:ngsi-ld:Dataset:GPS\" }]",
+    "updatedEntity": "(expanded payload of the entity after the delete operation)",
+    "deleteAll": true,
+    "operationType": "ATTRIBUTE_DELETE"
+}
+```
+
 ### Mapping from Core API operations to `notificationTrigger` in subscriptions
 
 Starting from version 1.6.1 of the NGSI-LD specification, subscriptions support a new `notificationTrigger` member (see 5.2.12 for more details).
@@ -126,8 +175,8 @@ The following table summarizes the events triggered by each Core API operation:
 | Update Attributes              | `attributeCreated` (did non exist previously)<br>`attributeUpdated` (existed previously)<br>`attributeDeleted` (via NGSI-LD Null) |
 | Append Attributes              | `attributeCreated` (did non exist previously)<br>`attributeUpdated` (existed previously)|
 | Partial Attribute Update       | `attributeUpdated`<br>`attributeDeleted` (via NGSI-LD Null)                 |
-| Delete Attribute               | `attributeDeleted`                                                          |
-| Delete Entity                  | `entityDeleted`<br>one `attributeDeleted` event per attribute in the entity |
+| Delete Attribute               | `attributeDeleted` (a single one with `deleteAll=true`)                     |
+| Delete Entity                  | `entityDeleted`<br>one `attributeDeleted` event per attribute in the entity (`deleteAll=true` if it has several instances) |
 | Merge Entity                   | `attributeCreated` (did non exist previously)<br>`attributeUpdated` (existed previously)<br>`attributeDeleted` (via NGSI-LD Null) |
 | Replace Entity                 | `attributeDeleted` (does not exist in new entity)<br>`attributeCreated` (did non exist previously)<br>`attributeUpdated` (exists in previous and new entity) |
 | Replace Attribute              | `attributeUpdated`                                                          |

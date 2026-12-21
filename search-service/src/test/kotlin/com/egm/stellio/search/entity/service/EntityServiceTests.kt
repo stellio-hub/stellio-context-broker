@@ -68,7 +68,6 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -166,7 +165,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     @WithMockCustomUser(sub = USER_UUID, name = "Mock User")
     fun `createEntity should only create an entity payload for a minimal entity`() = runTest {
         coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
-        coEvery { entityEventService.publishEntityCreateEvent(any(), any()) } returns Job()
+        coEvery { entityEventService.publishEntityCreateEvent(any(), any()) } returns Unit
         coEvery {
             entityAttributeService.createAttributes(any(), any(), any(), any())
         } returns emptyList<SucceededAttributeOperationResult>().right()
@@ -653,6 +652,31 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
         entityQueryService.retrieve(entity01Uri)
             .shouldSucceedWith { entity -> assertModifiedAtWasBumpedInPayload(entity, now) }
     }
+
+    @Test
+    fun `deleteAttribute should publish a single event when all the instances of an attribute are deleted`() =
+        runTest {
+            coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+            coEvery {
+                entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any())
+            } returns Unit.right()
+            coEvery {
+                entityAttributeService.deleteAttribute(any(), any(), any(), any(), any())
+            } returns listOf(null, "urn:ngsi-ld:Dataset:01".toUri()).map {
+                SucceededAttributeOperationResult(INCOMING_IRI, it, OperationStatus.DELETED, emptyMap())
+            }.right()
+
+            loadMinimalEntity(entity01Uri, setOf(BEEHIVE_IRI))
+                .sampleDataToNgsiLdEntity()
+                .map { entityService.createEntityPayload(it.second, it.first, now) }
+
+            entityService.deleteAttribute(entity01Uri, INCOMING_IRI, null, deleteAll = true).shouldSucceed()
+
+            coVerify(exactly = 1) {
+                entityEventService.publishAttributeDeleteAllEvent(any(), any(), any(), match { it.size == 2 })
+            }
+            coVerify(exactly = 0) { entityEventService.publishAttributeDeleteEvent(any(), any(), any(), any()) }
+        }
 
     @Test
     fun `permanentlyDeleteAttribute should update the modifiedAt member when a single instance is deleted`() = runTest {

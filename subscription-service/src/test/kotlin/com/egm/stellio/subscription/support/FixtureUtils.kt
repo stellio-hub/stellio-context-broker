@@ -2,6 +2,7 @@ package com.egm.stellio.subscription.support
 
 import com.egm.stellio.shared.model.KeyValuePair
 import com.egm.stellio.shared.model.NGSILD_SUBSCRIPTION_TERM
+import com.egm.stellio.shared.support.WIREMOCK_URL
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.NGSILD_TEST_CORE_CONTEXT
@@ -14,6 +15,7 @@ import com.egm.stellio.subscription.model.NotificationParams
 import com.egm.stellio.subscription.model.NotificationParams.FormatType
 import com.egm.stellio.subscription.model.Subscription
 import com.egm.stellio.subscription.model.Subscription.Companion.deserialize
+import java.net.URI
 
 fun loadAndDeserializeSubscription(filename: String, contexts: List<String> = APIC_COMPOUND_CONTEXTS): Subscription {
     val subscriptionPayload = loadSampleData(filename)
@@ -33,6 +35,8 @@ fun gimmeSubscriptionFromMembers(
 
     return deserialize(payload, contexts).shouldSucceedAndResult()
 }
+
+val NOTIFICATION_ENDPOINT_URI: URI = "$WIREMOCK_URL/notification".toUri()
 
 fun gimmeRawSubscription(
     withQueryAndGeoQuery: Pair<Boolean, Boolean> = Pair(true, true),
@@ -79,7 +83,7 @@ fun gimmeRawSubscription(
             attributes = withNotifParams.second,
             format = withNotifParams.first,
             endpoint = Endpoint(
-                uri = "http://localhost:8089/notification".toUri(),
+                uri = NOTIFICATION_ENDPOINT_URI,
                 accept = Endpoint.AcceptType.JSONLD,
                 receiverInfo = endpointReceiverInfo
             )

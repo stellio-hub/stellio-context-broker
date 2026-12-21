@@ -1,8 +1,12 @@
 package com.egm.stellio.subscription.service
 
 import com.egm.stellio.shared.config.ApplicationProperties
+import com.egm.stellio.shared.support.WIREMOCK_URL
+import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.APIC_HEADER_LINK
 import com.egm.stellio.shared.util.NGSILD_TENANT_HEADER
+import com.egm.stellio.shared.util.shouldSucceedAndResult
+import com.egm.stellio.subscription.config.SubscriptionProperties
 import com.egm.stellio.subscription.config.WebClientConfig
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
 import com.github.tomakehurst.wiremock.client.WireMock.get
@@ -12,11 +16,11 @@ import com.github.tomakehurst.wiremock.client.WireMock.reset
 import com.github.tomakehurst.wiremock.client.WireMock.stubFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.SpringBootTest
@@ -24,11 +28,12 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.HttpHeaders.AUTHORIZATION
 import org.springframework.http.HttpHeaders.LINK
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, classes = [CoreAPIService::class])
-@EnableConfigurationProperties(ApplicationProperties::class)
-@WireMockTest(httpPort = 8089)
+@EnableConfigurationProperties(ApplicationProperties::class, SubscriptionProperties::class)
 @Import(WebClientConfig::class)
 @ActiveProfiles("test")
 @TestPropertySource(
@@ -61,7 +66,7 @@ class CoreAPIServiceNoAuthTests {
                 tenantName = "urn:ngsi-ld:tenant:01",
                 paramRequest = "?type=BeeHive",
                 contextLink = APIC_HEADER_LINK
-            )
+            ).shouldSucceedAndResult()
             assertEquals(0, result.size)
         }
 
@@ -72,5 +77,17 @@ class CoreAPIServiceNoAuthTests {
                 .withHeader(NGSILD_TENANT_HEADER, equalTo("urn:ngsi-ld:tenant:01"))
                 .withoutHeader(AUTHORIZATION)
         )
+    }
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun wireMockProperties(registry: DynamicPropertyRegistry) {
+            registry.add("subscription.entity-service-url") { WIREMOCK_URL }
+        }
     }
 }

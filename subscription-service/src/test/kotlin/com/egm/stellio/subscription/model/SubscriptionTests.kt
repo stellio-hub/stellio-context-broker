@@ -33,6 +33,7 @@ import com.egm.stellio.shared.util.shouldSucceedAndResult
 import com.egm.stellio.shared.util.shouldSucceedWith
 import com.egm.stellio.shared.util.toUri
 import com.egm.stellio.subscription.model.Subscription.Companion.deserialize
+import com.egm.stellio.subscription.support.NOTIFICATION_ENDPOINT_URI
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -75,7 +76,7 @@ class SubscriptionTests {
             attributes = listOf(INCOMING_IRI),
             format = NotificationParams.FormatType.KEY_VALUES,
             endpoint = Endpoint(
-                uri = "http://localhost:8089/notification".toUri(),
+                uri = NOTIFICATION_ENDPOINT_URI,
                 accept = Endpoint.AcceptType.JSONLD,
                 receiverInfo = endpointReceiverInfo
             )
@@ -226,6 +227,23 @@ class SubscriptionTests {
             .shouldFail {
                 assertInstanceOf<BadRequestDataException>(it)
                 assertEquals("Invalid pattern in member 'idPattern'", it.message)
+            }
+    }
+
+    @Test
+    fun `validate should reject a subscription with an empty entity type`() = runTest {
+        val payload = mapOf(
+            "id" to "urn:ngsi-ld:Beehive:1234567890".toUri(),
+            "type" to NGSILD_SUBSCRIPTION_TERM,
+            "entities" to listOf(mapOf("type" to "")),
+            "notification" to mapOf("endpoint" to mapOf("uri" to "http://my.endpoint/notifiy"))
+        )
+
+        val subscription = deserialize(payload, emptyList()).shouldSucceedAndResult()
+        subscription.validate()
+            .shouldFail {
+                assertInstanceOf<BadRequestDataException>(it)
+                assertEquals("Invalid type selection: ''", it.message)
             }
     }
 
@@ -715,6 +733,18 @@ class SubscriptionTests {
 
         assertFalse(deserializedSub.containsKey("createdAt"))
         assertFalse(deserializedSub.containsKey("modifiedAt"))
+    }
+
+    @Test
+    fun `prepareForRendering should keep expiresAt when sysAttrs are not asked`() {
+        val subscription = subscription.copy(expiresAt = ngsiLdDateTime().plusDays(1)).expand(APIC_COMPOUND_CONTEXTS)
+
+        val serializedSub = subscription.prepareForRendering(NGSILD_TEST_CORE_CONTEXT, includeSysAttrs = false)
+
+        val deserializedSub = deserializeObject(serializedSub)
+
+        assertTrue(deserializedSub.containsKey("expiresAt"))
+        assertFalse(deserializedSub.containsKey("createdAt"))
     }
 
     @Test

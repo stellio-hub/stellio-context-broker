@@ -53,6 +53,18 @@ object ErrorMessages {
     object Database {
         const val DATABASE_TIMEOUT_MESSAGE = "The database operation timed out"
         const val DATABASE_TRANSACTION_FAILURE_MESSAGE = "The database transaction failed"
+        fun transactionTimeoutNotSupportedMessage(serverVersion: String) =
+            "The database server (version $serverVersion) does not support the transaction timeout " +
+                "(PostgreSQL 17 or above), it is disabled"
+        const val DATABASE_VERSION_CHECK_FAILURE_MESSAGE =
+            "Unable to check the version of the database server, the transaction timeout is kept enabled"
+    }
+
+    object Kafka {
+        const val EVENT_BROKER_UNAVAILABLE_MESSAGE =
+            "The event broker is unavailable, the request has not been processed. Please retry later"
+        const val ENTITY_EVENTS_MAY_BE_LOST_WARNING =
+            "The event broker is unavailable, notifications for this request may not be sent"
     }
 
     object Csr {
@@ -61,6 +73,9 @@ object ErrorMessages {
         fun csrFailedToParseMessage(cause: String?) = "Context source registration cannot be parsed: $cause"
 
         const val CSR_REGISTRATION_INFO_EMPTY_MESSAGE = "RegistrationInfo should have at least one element"
+        const val CSR_INFORMATION_EMPTY_MESSAGE = "Member 'information' must contain at least one element"
+
+        fun csrIdCannotBeModifiedMessage(id: URI) = "The id of context source registration $id cannot be modified"
 
         fun csrDoesNotSupportDeletionMessage(csrId: URI) =
             "Context source registration $csrId does not support the deletion of entities"
@@ -103,6 +118,8 @@ object ErrorMessages {
             attribute: Any
         ) =
             "Context source $csrId returned an invalid payload, attribute is neither a List nor a Map: $attribute"
+        fun contextSourceInvalidTemporalTimestampMessage(csrId: URI, timestamp: Any?) =
+            "Context source $csrId returned an invalid temporal timestamp: $timestamp"
     }
 
     object ServiceRegistration {
@@ -147,6 +164,7 @@ object ErrorMessages {
         fun invalidCharacterInScopeMessage(name: Any?) =
             "JSON-LD object contains a scope with invalid characters (4.18): $name"
         const val NULL_VALUE_IN_CONTENT_MESSAGE = "JSON-LD object contains a member with a null value (5.5.4)"
+        const val NULL_VALUE_NOT_ALLOWED_MESSAGE = "A null value is not allowed in this operation"
     }
 
     object DbQuery {
@@ -255,6 +273,7 @@ object ErrorMessages {
         fun memberMustBePositiveMessage(memberName: String) = "Member '$memberName' must be greater than zero"
         fun memberMustBeFutureMessage(memberName: String) = "Member '$memberName' must be in the future"
         fun memberIsInvalidMessage(memberName: String) = "Member '$memberName' is invalid"
+        fun notImplementedMemberMessage(memberName: String) = "Member '$memberName' is not yet implemented"
 
         fun atLeastOneRequiredMessage(vararg members: String) =
             "At least one of ${members.joinToString(" or ") { "'$it'" }} is required"
@@ -276,6 +295,8 @@ object ErrorMessages {
             "Unsupported Accept header value: ${acceptHeaders.joinToString(",")}"
         const val UNSUPPORTED_MEDIA_TYPE_MESSAGE = "Unsupported media type"
         const val NOT_ACCEPTABLE_MESSAGE = "Not acceptable"
+        const val UNKNOWN_PATH_MESSAGE = "The requested path does not exist"
+        const val EMPTY_PATH_SEGMENT_MESSAGE = "The request path contains an empty identifier"
 
         fun badlyFormedLinkHeaderMessage(linkHeader: String) = "Link header is badly formed: $linkHeader"
         const val MISSING_AT_CONTEXT_JSON_LD_CONTENT_TYPE_MESSAGE =
@@ -292,12 +313,14 @@ object ErrorMessages {
 
         const val JSON_PARSING_ERROR_MESSAGE = "JSON payload could not be parsed"
 
-        fun cannotDeserializeToObjectMessage(cause: String? = null) =
-            if (cause != null) "Data cannot be deserialized into an object ($cause)"
-            else "Data cannot be deserialized into an object"
-        fun cannotDeserializeToListMessage(cause: String? = null) =
-            if (cause != null) "Data cannot be deserialized into list of objects ($cause)"
-            else "Data cannot be deserialized into list of objects"
+        const val CANNOT_DESERIALIZE_TO_OBJECT_MESSAGE = "Data cannot be deserialized into an object"
+        const val CANNOT_DESERIALIZE_TO_LIST_MESSAGE = "Data cannot be deserialized into list of objects"
+        fun invalidJsonDocumentMessage(cause: String? = null) =
+            if (cause != null) "Payload is not a valid JSON document ($cause)"
+            else "Payload is not a valid JSON document"
+        fun cannotDeserializeToValueMessage(cause: String? = null) =
+            if (cause != null) "Data cannot be deserialized into a JSON value ($cause)"
+            else "Data cannot be deserialized into a JSON value"
     }
 
     object JsonLdContextServer {
@@ -340,6 +363,8 @@ object ErrorMessages {
 
         const val MISSING_REQUIRED_QUERY_PARAMETER_MESSAGE =
             "One of 'type', 'attrs', 'q', 'geoQ' must be provided in the query unless local is true"
+        const val MISSING_REQUIRED_QUERY_MEMBER_MESSAGE =
+            "One of 'entities', 'attrs', 'q', 'geoQ' must be provided in the query unless local is true"
         const val MISSING_REQUIRED_PURGE_QUERY_PARAMETER_MESSAGE =
             "One of 'type', 'drop', 'keep', 'q', 'geoQ' must be provided in the query unless local is true"
         const val KEEP_AND_DROP_BOTH_PROVIDED_MESSAGE =
@@ -349,8 +374,11 @@ object ErrorMessages {
             "Invalid 'join' parameter: '$param', must be 'flat', 'inline', or '@none'"
         fun invalidJoinLevelParameterMessage(param: String) =
             "Invalid 'joinLevel' parameter: '$param', must be a positive integer"
+        fun invalidDateParameterMessage(param: String) = "'$param' parameter is not a valid date"
         const val JOIN_REQUIRED_WITH_JOIN_LEVEL_OR_CONTAINED_BY_MESSAGE =
             "Parameter 'join' is required when 'joinLevel' or 'containedBy' are specified"
+        const val FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE =
+            "Parameter 'join' must be 'inline' or '@none' when retrieving an attribute"
 
         const val OFFSET_AND_LIMIT_MUST_BE_POSITIVE_MESSAGE = "Offset and limit must be greater than zero"
         const val OFFSET_AND_LIMIT_MUST_BE_POSITIVE_NO_COUNT_MESSAGE =
@@ -360,6 +388,8 @@ object ErrorMessages {
 
         fun invalidIdPatternMessage(idPattern: String?) = "Invalid pattern in parameter 'idPattern': $idPattern"
         const val INVALID_ID_PATTERN_MESSAGE = "Invalid pattern in member 'idPattern'"
+        fun invalidTypeSelectionMessage(typeSelection: String) =
+            "Invalid type selection: '$typeSelection'"
 
         fun invalidNearGeorelExpressionMessage(georel: String) = "Invalid expression for 'near' georel: $georel"
         fun invalidGeorelParameterMessage(georel: String) = "Invalid 'georel' parameter provided: $georel"
@@ -395,6 +425,9 @@ object ErrorMessages {
         const val PROJECTION_CONSECUTIVE_SEPARATORS_MESSAGE = "Expression cannot contain consecutive separators"
         const val TYPE_WILDCARD_WITH_LOCAL_EQUAL_FALSE = "Cannot use type=* with local=false"
         const val DISTRIBUTION_NOT_IMPLEMENTED = "The distribution is not yet implemented on this endpoint"
+        const val ORDER_BY_WITH_MATCHING_CSR_MESSAGE =
+            "Ordering is only supported on a query limited to the local scope, " +
+                "and some Context Source Registrations match the query: add local=true to the request"
 
         fun projectionInvalidCharactersMessage(invalidChars: String) = "Invalid characters in the value ($invalidChars)"
     }
@@ -410,12 +443,14 @@ object ErrorMessages {
         fun subscriptionAlreadyExistsMessage(subscriptionId: URI) = "Subscription $subscriptionId already exists"
         fun subscriptionFailedToParseMessage(cause: String?) = "Subscription cannot be parsed: $cause"
 
-        fun notImplementedMemberMessage(memberName: String) = "Member '$memberName' is not yet implemented"
         fun unknownNotificationTriggerMessage(trigger: String) = "Unknown notification trigger: $trigger"
         fun invalidEndpointUriMessage(uri: String) = "Invalid URI for endpoint: $uri"
 
         const val SHOW_CHANGES_WITH_SIMPLIFIED_MESSAGE =
             "Cannot use 'showChanges' with 'simplified' or 'keyValues' format"
+
+        fun entitiesRetrievalFailedMessage(target: String, cause: String?) = "Unable to retrieve $target: $cause"
+        fun entitiesRetrievalTimeoutMessage(target: String) = "Timeout while retrieving $target"
     }
 
     object Temporal {
@@ -429,6 +464,13 @@ object ErrorMessages {
             "'endTimeAt' request parameter is mandatory if 'timerel' is 'between'"
         const val AGGR_METHODS_MANDATORY_MESSAGE =
             "'aggrMethods' is mandatory if 'aggregatedValues' option is specified"
+        const val FIRSTN_AND_LASTN_BOTH_PROVIDED_MESSAGE = "'firstN' and 'lastN' cannot be used together"
+
+        fun invalidTemporalPaginationValueMessage(parameter: String, minimum: Int) =
+            "'$parameter' must be an integer greater than or equal to $minimum"
+
+        fun tooHighTemporalLimitMessage(parameter: String, limit: Int, maxLimit: Int) =
+            "The '$parameter' value ($limit) exceeds the maximum temporal limit ($maxLimit)"
 
         fun attributeOrInstanceNotFoundMessage(attributeName: String, instanceId: String) =
             "Instance $instanceId does not exist or attribute $attributeName does not exist"

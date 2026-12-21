@@ -1,8 +1,13 @@
 package com.egm.stellio.subscription.service
 
 import com.egm.stellio.shared.config.ApplicationProperties
+import com.egm.stellio.shared.support.WIREMOCK_URL
+import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.APIC_HEADER_LINK
 import com.egm.stellio.shared.util.NGSILD_TENANT_HEADER
+import com.egm.stellio.shared.util.shouldFail
+import com.egm.stellio.shared.util.shouldSucceedAndResult
+import com.egm.stellio.subscription.config.SubscriptionProperties
 import com.egm.stellio.subscription.config.WebClientConfig
 import com.github.tomakehurst.wiremock.client.BasicCredentials
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
@@ -17,12 +22,12 @@ import com.github.tomakehurst.wiremock.client.WireMock.reset
 import com.github.tomakehurst.wiremock.client.WireMock.stubFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.SpringBootTest
@@ -30,24 +35,13 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.HttpHeaders.AUTHORIZATION
 import org.springframework.http.HttpHeaders.LINK
 import org.springframework.test.context.ActiveProfiles
-import org.springframework.test.context.TestPropertySource
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, classes = [CoreAPIService::class])
-@EnableConfigurationProperties(ApplicationProperties::class)
-@WireMockTest(httpPort = 8089)
+@EnableConfigurationProperties(ApplicationProperties::class, SubscriptionProperties::class)
 @Import(WebClientConfig::class)
 @ActiveProfiles("test")
-@TestPropertySource(
-    properties = [
-        // declare a tenant with issuer and per-tenant client credentials mapped to wiremock
-        // need to re-declare all the properties for the tenant (can't override only issuer)
-        "application.tenants[0].name=urn:ngsi-ld:tenant:default",
-        "application.tenants[0].issuer=http://localhost:8089/realms/default",
-        "application.tenants[0].dbSchema=default",
-        "application.tenants[0].clientId=stellio-subscription",
-        "application.tenants[0].clientSecret=changeit",
-    ]
-)
 class CoreAPIServiceAuthTests {
 
     @Autowired
@@ -82,7 +76,7 @@ class CoreAPIServiceAuthTests {
                 tenantName = "urn:ngsi-ld:tenant:default",
                 paramRequest = "?type=BeeHive",
                 contextLink = APIC_HEADER_LINK
-            )
+            ).shouldSucceedAndResult()
             assertEquals(0, result.size)
         }
 
@@ -111,22 +105,34 @@ class CoreAPIServiceAuthTests {
         )
 
         runBlocking {
-            try {
-                coreApiService.getEntities(
-                    tenantName = "urn:ngsi-ld:tenant:unknown",
-                    paramRequest = "?type=BeeHive",
-                    contextLink = APIC_HEADER_LINK
-                )
-                // Should not reach here - expect an exception
-                fail("Expected an exception for unknown tenant")
-            } catch (e: Exception) {
-                // Verify that an exception is thrown for unknown tenant
-                // The error should be related to client registration not found
-                assertEquals(
-                    "Could not find ClientRegistration with id 'urn:ngsi-ld:tenant:unknown'",
-                    e.message
+            coreApiService.getEntities(
+                tenantName = "urn:ngsi-ld:tenant:unknown",
+                paramRequest = "?type=BeeHive",
+                contextLink = APIC_HEADER_LINK
+            ).shouldFail {
+                assertTrue(
+                    it.message.contains("Could not find ClientRegistration with id 'urn:ngsi-ld:tenant:unknown'")
                 )
             }
+        }
+    }
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun wireMockProperties(registry: DynamicPropertyRegistry) {
+            registry.add("subscription.entity-service-url") { WIREMOCK_URL }
+            // declare a tenant with issuer and per-tenant client credentials mapped to wiremock
+            // need to re-declare all the properties for the tenant (can't override only issuer)
+            registry.add("application.tenants[0].name") { "urn:ngsi-ld:tenant:default" }
+            registry.add("application.tenants[0].issuer") { "$WIREMOCK_URL/realms/default" }
+            registry.add("application.tenants[0].dbSchema") { "default" }
+            registry.add("application.tenants[0].clientId") { "stellio-subscription" }
+            registry.add("application.tenants[0].clientSecret") { "changeit" }
         }
     }
 }

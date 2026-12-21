@@ -74,6 +74,87 @@ interface AttributeChangesInjectionSource {
                 """
             )
 
+        private val propertyDeletedAllInstancesSingleEntity =
+            Arguments.arguments(
+                """
+                [{
+                   "id": "$APIARY_ID",
+                   "type": "Apiary",
+                   "name": [{
+                      "type":"Property",
+                      "value": "urn:ngsi-ld:null"
+                   }, {
+                      "type":"Property",
+                      "value": "urn:ngsi-ld:null",
+                      "datasetId": "urn:ngsi-ld:Dataset:1"
+                   }],
+                   "@context": [ "$APIC_COMPOUND_CONTEXT" ]
+                }]
+                """,
+                true,
+                """
+                {
+                   "name": [{
+                      "type": "Property",
+                      "value": "Rucher Nantais",
+                      "datasetId": "urn:ngsi-ld:Dataset:1"
+                   }, {
+                      "type": "Property",
+                      "value": "Rucher de Sophia"
+                   }]
+                }
+                """,
+                """
+                [{
+                   "type":"Property",
+                   "previousValue": "Rucher de Sophia",
+                   "value": "urn:ngsi-ld:null"
+                }, {
+                   "type":"Property",
+                   "previousValue": "Rucher Nantais",
+                   "value": "urn:ngsi-ld:null",
+                   "datasetId": "urn:ngsi-ld:Dataset:1"
+                }]
+                """
+            )
+
+        private val propertyDeletedAllInstancesDatasetViewSingleEntity =
+            Arguments.arguments(
+                """
+                [{
+                   "id": "$APIARY_ID",
+                   "type": "Apiary",
+                   "name": {
+                      "type":"Property",
+                      "value": "urn:ngsi-ld:null",
+                      "datasetId": "urn:ngsi-ld:Dataset:1"
+                   },
+                   "@context": [ "$APIC_COMPOUND_CONTEXT" ]
+                }]
+                """,
+                false,
+                """
+                {
+                   "name": [{
+                      "type": "Property",
+                      "value": "Rucher de Sophia"
+                   }, {
+                      "type": "Property",
+                      "value": "Rucher Nantais",
+                      "datasetId": "urn:ngsi-ld:Dataset:1"
+                   }]
+                }
+                """,
+                """
+                {
+                   "type":"Property",
+                   "previousValue": "Rucher Nantais",
+                   "value": "urn:ngsi-ld:null",
+                   "datasetId": "urn:ngsi-ld:Dataset:1"
+                }
+                """
+            )
+
         private val propertyMultiInstanceSingleEntity =
             Arguments.arguments(
                 """
@@ -487,6 +568,8 @@ interface AttributeChangesInjectionSource {
             return Stream.of(
                 propertyMonoInstanceSingleEntity,
                 propertyDeletedMonoInstanceSingleEntity,
+                propertyDeletedAllInstancesSingleEntity,
+                propertyDeletedAllInstancesDatasetViewSingleEntity,
                 propertyMultiInstanceSingleEntity,
                 relationshipMonoInstanceSingleEntity,
                 relationshipMultiInstanceSingleEntity,

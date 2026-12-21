@@ -6,15 +6,18 @@ import com.egm.stellio.search.csr.CsrUtils.gimmeRawCSR
 import com.egm.stellio.search.csr.model.CSRFilters
 import com.egm.stellio.search.csr.model.MiscellaneousPersistentWarning
 import com.egm.stellio.search.csr.model.MiscellaneousWarning
+import com.egm.stellio.search.csr.model.Operation
 import com.egm.stellio.search.csr.model.RegistrationInfo
 import com.egm.stellio.search.csr.model.RevalidationFailedWarning
 import com.egm.stellio.search.support.WithKafkaContainer
 import com.egm.stellio.search.support.WithTimescaleContainer
 import com.egm.stellio.search.temporal.model.TemporalEntitiesQueryFromGet
+import com.egm.stellio.search.temporal.model.TemporalPagination
 import com.egm.stellio.search.temporal.util.composeTemporalEntitiesQueryFromGet
 import com.egm.stellio.shared.config.ApplicationProperties
 import com.egm.stellio.shared.queryparameter.QP
 import com.egm.stellio.shared.queryparameter.QueryParameter
+import com.egm.stellio.shared.support.wireMockExtension
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.APIC_HEADER_LINK
@@ -33,7 +36,6 @@ import com.github.tomakehurst.wiremock.client.WireMock.unauthorized
 import com.github.tomakehurst.wiremock.client.WireMock.urlMatching
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.github.tomakehurst.wiremock.junit5.WireMockTest
 import com.ninjasquad.springmockk.MockkBean
 import com.ninjasquad.springmockk.MockkSpyBean
 import io.mockk.coEvery
@@ -41,11 +43,13 @@ import io.mockk.coVerify
 import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.HttpHeaders
@@ -56,7 +60,6 @@ import org.springframework.util.MultiValueMap
 import wiremock.com.google.common.net.HttpHeaders.CONTENT_TYPE
 
 @SpringBootTest
-@WireMockTest(httpPort = 8089)
 @ActiveProfiles("test")
 class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
@@ -70,6 +73,8 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
     private lateinit var contextSourceRegistrationService: ContextSourceRegistrationService
 
     private val apiaryId = "urn:ngsi-ld:Apiary:TEST"
+
+    private val temporalLink = "<http://localhost:8089/temporal/entities?offsetN=7>;rel=\"intervalafter\""
 
     private val emptyParams = LinkedMultiValueMap<String, String>()
 
@@ -116,7 +121,10 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
         val path = "/ngsi-ld/v1/temporal/entities/$apiaryId"
         stubFor(
             get(urlMatching(path))
-                .willReturn(ok().withHeader(CONTENT_TYPE, APPLICATION_JSON_VALUE).withBody(temporalEntityPayload))
+                .willReturn(
+                    ok().withHeader(CONTENT_TYPE, APPLICATION_JSON_VALUE)
+                        .withHeader(HttpHeaders.LINK, temporalLink).withBody(temporalEntityPayload)
+                )
         )
 
         val response = distributedTemporalEntityConsumptionService.retrieveTemporalEntityFromContextSource(
@@ -127,7 +135,8 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
             emptyParams
         )
 
-        assertJsonPayloadsAreEqual(temporalEntityPayload, serializeObject(response.getOrNull()!!))
+        assertJsonPayloadsAreEqual(temporalEntityPayload, serializeObject(response.getOrNull()!!.first!!))
+        assertEquals(TemporalPagination(offsetAfter = 7), response.getOrNull()!!.second)
     }
 
     @Test
@@ -145,7 +154,7 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
         )
 
         assertTrue(response.isRight())
-        assertNull(response.getOrNull())
+        assertNull(response.getOrNull()!!.first)
     }
 
     @Test
@@ -181,17 +190,18 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
 
             coEvery {
                 contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any())
-            } returns listOf(csr)
+            } returns listOf(csr, csr)
 
             coEvery {
                 distributedTemporalEntityConsumptionService.retrieveTemporalEntityFromContextSource(
                     any(), any(), any(), any(), any()
                 )
-            } returns remoteEntity.right()
+            } returns (remoteEntity to TemporalPagination()).right() andThen
+                (remoteEntity to TemporalPagination(offsetAfter = 7)).right()
 
             coEvery { contextSourceRegistrationService.updateContextSourceStatus(any(), any()) } returns Unit
 
-            val (warnings, entities) =
+            val result =
                 distributedTemporalEntityConsumptionService.distributeRetrieveTemporalEntityOperation(
                     apiaryId.toUri(),
                     buildTemporalEntitiesQuery(),
@@ -199,10 +209,11 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
                     emptyParams
                 )
 
-            assertThat(warnings).isEmpty()
-            assertThat(entities).hasSize(1)
-            assertEquals(remoteEntity, entities.first().first)
-            coVerify(exactly = 1) { contextSourceRegistrationService.updateContextSourceStatus(any(), true) }
+            assertThat(result.warnings).isEmpty()
+            assertThat(result.entities).hasSize(2)
+            assertEquals(remoteEntity, result.entities.first().first)
+            assertEquals(TemporalPagination(offsetAfter = 7), result.pagination)
+            coVerify(exactly = 2) { contextSourceRegistrationService.updateContextSourceStatus(any(), true) }
         }
 
     @Test
@@ -222,14 +233,14 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
 
         coEvery { contextSourceRegistrationService.updateContextSourceStatus(any(), any()) } returns Unit
 
-        val (warnings, _) = distributedTemporalEntityConsumptionService.distributeRetrieveTemporalEntityOperation(
+        val result = distributedTemporalEntityConsumptionService.distributeRetrieveTemporalEntityOperation(
             apiaryId.toUri(),
             buildTemporalEntitiesQuery(),
             HttpHeaders(),
             emptyParams
         )
 
-        assertThat(warnings).hasSize(2)
+        assertThat(result.warnings).hasSize(2)
         coVerify(exactly = 2) { contextSourceRegistrationService.updateContextSourceStatus(any(), false) }
     }
 
@@ -242,6 +253,7 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
                 .willReturn(
                     ok()
                         .withHeader(CONTENT_TYPE, APPLICATION_JSON_VALUE)
+                        .withHeader(HttpHeaders.LINK, temporalLink)
                         .withBody(temporalEntityListPayload)
                 )
         )
@@ -255,6 +267,7 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
 
         assertNotNull(response)
         assertJsonPayloadsAreEqual(temporalEntityPayload, serializeObject(response!!.first.first()))
+        assertEquals(TemporalPagination(offsetAfter = 7), response.third)
     }
 
     @Test
@@ -286,27 +299,29 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
 
             coEvery {
                 contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any())
-            } returns listOf(csr)
+            } returns listOf(csr, csr)
 
             coEvery {
                 distributedTemporalEntityConsumptionService.queryTemporalEntitiesFromContextSource(
                     any(), any(), any(), any()
                 )
-            } returns (listOf(remoteEntity) to count).right()
+            } returns Triple(listOf(remoteEntity), count, TemporalPagination()).right() andThen
+                Triple(listOf(remoteEntity), count, TemporalPagination(offsetAfter = 7)).right()
 
             coEvery { contextSourceRegistrationService.updateContextSourceStatus(any(), any()) } returns Unit
 
-            val (warnings, entitiesWithCSR, counts) =
+            val result =
                 distributedTemporalEntityConsumptionService.distributeQueryTemporalEntitiesOperation(
                     buildTemporalEntitiesQuery(),
                     HttpHeaders(),
                     emptyParams
                 )
 
-            assertThat(warnings).isEmpty()
-            assertThat(entitiesWithCSR).hasSize(1)
-            assertThat(counts).containsExactly(count)
-            coVerify(exactly = 1) { contextSourceRegistrationService.updateContextSourceStatus(any(), true) }
+            assertThat(result.warnings).isEmpty()
+            assertThat(result.entities).hasSize(2)
+            assertEquals(count, result.count)
+            assertEquals(TemporalPagination(offsetAfter = 7), result.pagination)
+            coVerify(exactly = 2) { contextSourceRegistrationService.updateContextSourceStatus(any(), true) }
         }
 
     @Test
@@ -326,13 +341,13 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
 
         coEvery { contextSourceRegistrationService.updateContextSourceStatus(any(), any()) } returns Unit
 
-        val (warnings, _, _) = distributedTemporalEntityConsumptionService.distributeQueryTemporalEntitiesOperation(
+        val result = distributedTemporalEntityConsumptionService.distributeQueryTemporalEntitiesOperation(
             buildTemporalEntitiesQuery(),
             HttpHeaders(),
             emptyParams
         )
 
-        assertThat(warnings).hasSize(2)
+        assertThat(result.warnings).hasSize(2)
         coVerify(exactly = 2) { contextSourceRegistrationService.updateContextSourceStatus(any(), false) }
     }
 
@@ -447,5 +462,39 @@ class DistributedTemporalEntityConsumptionServiceTests : WithTimescaleContainer,
             getRequestedFor(urlPathEqualTo(path))
                 .withQueryParam(QueryParameter.ATTRS.key, containing("temperature"))
         )
+    }
+
+    @Test
+    fun `hasMatchingCSRsForQuery should return true when a CSR matches the query for the temporal operation`() =
+        runTest {
+            val queryCsf = CSRFilters(operations = Operation.QUERY_TEMPORAL.getMatchingOperations().toList()).csf
+            coEvery {
+                contextSourceRegistrationService.getContextSourceRegistrations(
+                    match { it.csf == queryCsf },
+                    any(),
+                    any()
+                )
+            } returns listOf(gimmeRawCSR())
+
+            assertTrue(
+                distributedTemporalEntityConsumptionService.hasMatchingCSRsForQuery(buildTemporalEntitiesQuery())
+            )
+        }
+
+    @Test
+    fun `hasMatchingCSRsForQuery should return false when no CSR matches the query`() = runTest {
+        coEvery {
+            contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any())
+        } returns emptyList()
+
+        assertFalse(
+            distributedTemporalEntityConsumptionService.hasMatchingCSRsForQuery(buildTemporalEntitiesQuery())
+        )
+    }
+
+    companion object {
+        @JvmField
+        @RegisterExtension
+        val wireMock = wireMockExtension()
     }
 }

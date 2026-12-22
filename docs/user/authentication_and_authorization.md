@@ -105,7 +105,7 @@ entity (`admin` if the replacement changes its types or scopes, as described bel
 
 Modifying the types or the scopes of an entity requires `admin` access to the entity,
 since it changes which permissions apply to it.
-Each added scope also requires `create` access through a permission covering the current types of the entity and the
+Each added scope also requires `create` access through a permission covering the resulting types of the entity and the
 added scope (and conversely for each added type). A permission targeting the entity id is not enough for this.
 
 A permission targeting types and scopes gives the right to entities having a matching type **AND** a matching scope 
@@ -254,12 +254,15 @@ This endpoint supports the same parameters as the previous endpoint (GET /auth/p
 
 Stellio supports providing a specific property, called `specificAccessPolicy`, to allow any authenticated user to read or update an entity.
 
-This property can be set at entity creation time.
+This property can be set at entity creation time. Restoring a deleted entity with this property requires the `admin` right on the entity.
 
-It currently supports the following two values:
+It currently supports the following values:
 
-- `read`: create a "read" permission for any authenticated subject
-- `write`: create a "write" permission for any authenticated subject
+- `read` (or `AUTH_READ`): create a "read" permission for any authenticated subject
+- `update`: create an "update" permission for any authenticated subject
+- `write` (or `AUTH_WRITE`): create a "write" permission for any authenticated subject. Since `write` also grants
+  `create`, any authenticated subject can then restore the entity after its deletion, as long as its types and scopes
+  are unchanged
 
 ## Subjects functionalities
 > **Warning:** These functionalities only work when the [EGM keycloak image](../admin/authentication_integration.md#integrate-authentication-with-egm-keycloak-image) is configured.

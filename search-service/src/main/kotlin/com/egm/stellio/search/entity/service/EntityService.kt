@@ -134,7 +134,7 @@ class EntityService(
 
             ngsiLdEntity.getSpecificAccessPolicy()?.bind()
                 ?.let { specificAccessPolicy ->
-                    if (!neverExisted || authorizationService.userIsAdmin().isLeft())
+                    if (!neverExisted)
                         authorizationService.userCanSetSpecificAccessPolicy(ngsiLdEntity.id).bind()
                     authorizationService.createGlobalPermission(
                         ngsiLdEntity.id,
@@ -880,10 +880,8 @@ class EntityService(
         datasetId: URI?,
         deleteAll: Boolean = false
     ): Either<APIException, Unit> = either {
-        val isScopeRemoval = attributeName == NGSILD_SCOPE_IRI &&
-            !entityQueryService.retrieve(entityId, false).bind().scopes.isNullOrEmpty()
         // admin implies delete; removing a scope requires it, see EnabledAuthorizationService.userCanModifyEntity
-        if (isScopeRemoval)
+        if (attributeName == NGSILD_SCOPE_IRI)
             authorizationService.userCanAdminEntity(entityId).bind()
         else
             authorizationService.userCanDeleteEntity(entityId).bind()

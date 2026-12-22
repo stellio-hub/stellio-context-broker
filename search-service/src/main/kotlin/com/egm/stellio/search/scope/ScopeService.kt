@@ -300,7 +300,9 @@ class ScopeService(
             expandedAttributeInstances: ExpandedAttributeInstances,
             operationType: OperationType
         ): List<Scope>? {
-            val scopes = mapOf(NGSILD_SCOPE_IRI to expandedAttributeInstances).getScopes()!!.distinct()
+            // invalid scopes are left to the update function to report
+            val scopes = mapOf(NGSILD_SCOPE_IRI to expandedAttributeInstances).getScopes()?.distinct()
+                ?: return currentScopes
             return when (operationType) {
                 OperationType.UPDATE_ATTRIBUTES -> currentScopes?.let { scopes }
                 OperationType.APPEND_ATTRIBUTES_OVERWRITE_ALLOWED,

@@ -114,11 +114,11 @@ class EnabledAuthorizationService(
         // Each added scope (resp. type) also requires a create permission,
         // permissions targeting the entity id do not allow to add types or scopes
         val deniedTypes = addedTypes.filterNot { type ->
-            permissionService.hasPermissionOnEntityState(claims, null, listOf(type), currentScopes, Action.CREATE)
+            permissionService.hasPermissionOnEntityState(claims, null, listOf(type), newScopes, Action.CREATE)
                 .bind()
         }
         val deniedScopes = addedScopes.filterNot { scope ->
-            permissionService.hasPermissionOnEntityState(claims, null, currentTypes, listOf(scope), Action.CREATE)
+            permissionService.hasPermissionOnEntityState(claims, null, newTypes, listOf(scope), Action.CREATE)
                 .bind()
         }
         ensure(deniedTypes.isEmpty() && deniedScopes.isEmpty()) {

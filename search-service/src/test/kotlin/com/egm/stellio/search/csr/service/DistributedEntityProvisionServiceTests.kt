@@ -4,6 +4,7 @@ import arrow.core.left
 import arrow.core.right
 import com.egm.stellio.search.csr.CsrUtils.gimmeRawCSR
 import com.egm.stellio.search.csr.model.CSRFilters
+import com.egm.stellio.search.csr.model.ContextSourceRegistration
 import com.egm.stellio.search.csr.model.EntityInfo
 import com.egm.stellio.search.csr.model.Mode
 import com.egm.stellio.search.csr.model.Operation
@@ -725,6 +726,56 @@ class DistributedEntityProvisionServiceTests : WithTimescaleContainer, WithKafka
         assertThat(result.errors)
             .extracting("entityId", "registrationId")
             .containsExactlyInAnyOrder(tuple(firstId, csr.id), tuple(secondId, csr.id))
+    }
+
+    @Test
+    fun `distributePurgeEntities should only report the ids sent to a failing CSR registered for an entity id`() =
+        runTest {
+            val firstId = "urn:ngsi-ld:Apiary:01".toUri()
+            val secondId = "urn:ngsi-ld:Apiary:02".toUri()
+            val csr = gimmeRawCSR(
+                information = listOf(RegistrationInfo(listOf(EntityInfo(id = firstId, types = listOf(APIARY_IRI))))),
+                operations = listOf(Operation.PURGE_ENTITY)
+            )
+            assertCsrFailureReportsOnly(csr, listOf(firstId, secondId), setOf(firstId))
+        }
+
+    @Test
+    fun `distributePurgeEntities should only report the ids matching the idPattern of a failing CSR`() = runTest {
+        val firstId = "urn:ngsi-ld:Apiary:01".toUri()
+        val secondId = "urn:ngsi-ld:Apiary:02".toUri()
+        val csr = gimmeRawCSR(
+            information = listOf(
+                RegistrationInfo(listOf(EntityInfo(idPattern = ".*:01$", types = listOf(APIARY_IRI))))
+            ),
+            operations = listOf(Operation.PURGE_ENTITY)
+        )
+        assertCsrFailureReportsOnly(csr, listOf(firstId, secondId), setOf(firstId))
+    }
+
+    private suspend fun assertCsrFailureReportsOnly(
+        csr: ContextSourceRegistration,
+        requestedIds: List<URI>,
+        expectedIds: Set<URI>
+    ) {
+        coEvery {
+            contextSourceRegistrationService.getContextSourceRegistrations(any(), any(), any())
+        } returns listOf(csr)
+        coEvery {
+            distributedEntityProvisionService.sendDistributedPurgeOperation(any(), any(), any())
+        } returns BadGatewayException("Bad gateway").left()
+
+        val queryParams = LinkedMultiValueMap(
+            mapOf(QP.ID.key to listOf(requestedIds.joinToString(",")), QP.TYPE.key to listOf(APIARY_IRI))
+        )
+
+        val result = distributedEntityProvisionService.distributePurgeEntities(
+            HttpHeaders.EMPTY,
+            composeEntitiesQueryFromGet(buildDefaultPagination(), queryParams, emptyList()).getOrNull()!!,
+            queryParams
+        ).getOrNull()!!
+
+        assertThat(result.errors.map { it.entityId }).containsExactlyInAnyOrderElementsOf(expectedIds)
     }
 
     @Test

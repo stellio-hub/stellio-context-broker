@@ -12,10 +12,15 @@ import com.egm.stellio.search.entity.model.Entity
 import com.egm.stellio.search.entity.model.OperationStatus
 import com.egm.stellio.search.entity.model.SucceededAttributeOperationResult
 import com.egm.stellio.search.entity.web.BatchEntityError
+import com.egm.stellio.search.scope.ScopeService
 import com.egm.stellio.search.support.EMPTY_JSON_PAYLOAD
 import com.egm.stellio.search.support.WithKafkaContainer
 import com.egm.stellio.search.support.WithTimescaleContainer
+import com.egm.stellio.search.support.buildDefaultTestTemporalQuery
 import com.egm.stellio.search.support.gimmeSucceededAttributeOperationResult
+import com.egm.stellio.search.temporal.model.AttributeInstance.TemporalProperty
+import com.egm.stellio.search.temporal.model.TemporalEntitiesQueryFromGet
+import com.egm.stellio.search.temporal.util.TemporalRepresentation
 import com.egm.stellio.shared.WithMockCustomUser
 import com.egm.stellio.shared.model.AccessDeniedException
 import com.egm.stellio.shared.model.AlreadyExistsException
@@ -28,6 +33,7 @@ import com.egm.stellio.shared.model.NGSILD_DATASET_ID_IRI
 import com.egm.stellio.shared.model.NGSILD_DEFAULT_VOCAB
 import com.egm.stellio.shared.model.NGSILD_DELETED_AT_IRI
 import com.egm.stellio.shared.model.NGSILD_MODIFIED_AT_IRI
+import com.egm.stellio.shared.model.NGSILD_NULL
 import com.egm.stellio.shared.model.NGSILD_PROPERTY_TYPE
 import com.egm.stellio.shared.model.NGSILD_PROPERTY_VALUE
 import com.egm.stellio.shared.model.NGSILD_SCOPE_IRI
@@ -100,6 +106,9 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Autowired
     private lateinit var entityQueryService: EntityQueryService
+
+    @Autowired
+    private lateinit var scopeService: ScopeService
 
     @MockkBean
     private lateinit var entityAttributeService: EntityAttributeService
@@ -828,6 +837,35 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             .shouldSucceedWith {
                 assertNull(it.scopes)
             }
+    }
+
+    @Test
+    fun `deleteEntity should record the deleted scope as the NGSI-LD Null`() = runTest {
+        coEvery { authorizationService.userCanAdminEntity(any()) } returns Unit.right()
+        coEvery {
+            entityAttributeService.deleteAttributes(any(), any())
+        } returns emptyList<SucceededAttributeOperationResult>().right()
+
+        loadSampleData("beehive_with_scope.jsonld")
+            .sampleDataToNgsiLdEntity()
+            .map { entityService.createEntityPayload(it.second, it.first, now) }
+
+        entityService.deleteEntity(beehiveTestCId).shouldSucceed()
+
+        val deletedScopeEntries = scopeService.retrieveHistory(
+            listOf(beehiveTestCId),
+            TemporalEntitiesQueryFromGet(
+                EntitiesQueryFromGet(
+                    paginationQuery = PaginationQuery(limit = 100, offset = 0),
+                    contexts = APIC_COMPOUND_CONTEXTS
+                ),
+                temporalQuery = buildDefaultTestTemporalQuery(timeproperty = TemporalProperty.DELETED_AT),
+                temporalRepresentation = TemporalRepresentation.NORMALIZED,
+                withAudit = false
+            )
+        ).shouldSucceedAndResult()
+        assertThat(deletedScopeEntries).singleElement()
+            .extracting("scopes").isEqualTo(listOf(NGSILD_NULL))
     }
 
     @Test

@@ -100,10 +100,10 @@ private fun filterTemporalValuesLanguageProperty(value: Map<String, Any>, langua
     }
     val lang = filteredInstances.map { it.lang }.toSet().singleOrNull()
 
-    return mapOf(
-        NGSILD_TYPE_TERM to NGSILD_PROPERTY_TERM,
-        NGSILD_VALUES_TERM to filteredInstances.map { it.valueAndTime }
-    ).plus(lang?.let { mapOf(NGSILD_LANG_TERM to it) }.orEmpty())
+    return value.minus(NGSILD_LANGUAGEMAPS_TERM)
+        .plus(NGSILD_TYPE_TERM to NGSILD_PROPERTY_TERM)
+        .plus(NGSILD_VALUES_TERM to filteredInstances.map { it.valueAndTime })
+        .plus(lang?.let { mapOf(NGSILD_LANG_TERM to it) }.orEmpty())
 }
 
 private data class FilteredLanguageInstance(val valueAndTime: List<Any>, val lang: String)

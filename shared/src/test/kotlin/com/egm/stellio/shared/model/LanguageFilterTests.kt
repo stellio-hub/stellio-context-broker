@@ -452,6 +452,81 @@ class LanguageFilterTests {
         )
     }
 
+    @Test
+    fun `toFilteredLanguageProperties should keep the datasetId of temporal values`() = runTest {
+        val filteredEntity = """
+        {
+            "id": "urn:ngsi-ld:Beehive:01",
+            "type": "Beehive",
+            "name": [
+                {
+                    "type": "LanguageProperty",
+                    "languageMaps": [ [ { "languageMap": { "en": "beekeeper" } }, "2024-11-30T00:00:00Z" ] ]
+                },
+                {
+                    "type": "LanguageProperty",
+                    "datasetId": "urn:ngsi-ld:Dataset:fr",
+                    "languageMaps": [ [ { "languageMap": { "fr": "apiculteur" } }, "2024-11-30T00:00:00Z" ] ]
+                }
+            ]
+        }
+        """.trimIndent().deserializeAsMap().toFilteredLanguageProperties("fr")
+
+        assertJsonPayloadsAreEqual(
+            """
+            {
+                "id": "urn:ngsi-ld:Beehive:01",
+                "type": "Beehive",
+                "name": [
+                    {
+                        "type": "Property",
+                        "values": [ [ "beekeeper", "2024-11-30T00:00:00Z" ] ],
+                        "lang": "en"
+                    },
+                    {
+                        "type": "Property",
+                        "datasetId": "urn:ngsi-ld:Dataset:fr",
+                        "values": [ [ "apiculteur", "2024-11-30T00:00:00Z" ] ],
+                        "lang": "fr"
+                    }
+                ]
+            }
+            """.trimIndent(),
+            serializeObject(filteredEntity)
+        )
+    }
+
+    @Test
+    fun `toFilteredLanguageProperties should keep the datasetId of a normalized language property`() = runTest {
+        val filteredEntity = """
+        {
+            "id": "urn:ngsi-ld:Beehive:01",
+            "type": "Beehive",
+            "name": {
+                "type": "LanguageProperty",
+                "datasetId": "urn:ngsi-ld:Dataset:01",
+                "languageMap": { "en": "beekeeper", "fr": "apiculteur" }
+            }
+        }
+        """.trimIndent().deserializeAsMap().toFilteredLanguageProperties("fr")
+
+        assertJsonPayloadsAreEqual(
+            """
+            {
+                "id": "urn:ngsi-ld:Beehive:01",
+                "type": "Beehive",
+                "name": {
+                    "type": "Property",
+                    "datasetId": "urn:ngsi-ld:Dataset:01",
+                    "value": "apiculteur",
+                    "lang": "fr"
+                }
+            }
+            """.trimIndent(),
+            serializeObject(filteredEntity)
+        )
+    }
+
     private fun buildTemporalValuesEntity(firstLanguageMap: String, secondLanguageMap: String): CompactedEntity =
         """
         {

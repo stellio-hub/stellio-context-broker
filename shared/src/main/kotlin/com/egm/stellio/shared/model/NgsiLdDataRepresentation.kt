@@ -30,25 +30,8 @@ data class NgsiLdDataRepresentation(
             queryParams: MultiValueMap<String, String>,
             acceptMediaType: MediaType
         ): Either<APIException, NgsiLdDataRepresentation> = either {
-            val optionsParam = queryParams.getOrDefault(QueryParameter.OPTIONS.key, emptyList())
-                .flatMap { it.split(",") }
-                .map { OptionsValue.fromString(it).bind() }
-            val formatParam = queryParams.getFirst(QueryParameter.FORMAT.key)?.let {
-                FormatValue.fromString(it).bind()
-            }
-            val attributeRepresentation = when {
-                formatParam == FormatValue.KEY_VALUES || formatParam == FormatValue.SIMPLIFIED ->
-                    AttributeRepresentation.SIMPLIFIED
-                formatParam == FormatValue.NORMALIZED ->
-                    AttributeRepresentation.NORMALIZED
-                formatParam == FormatValue.CONCISE ->
-                    AttributeRepresentation.CONCISE
-                optionsParam.contains(OptionsValue.KEY_VALUES) || optionsParam.contains(OptionsValue.SIMPLIFIED) ->
-                    AttributeRepresentation.SIMPLIFIED
-                optionsParam.contains(OptionsValue.CONCISE) ->
-                    AttributeRepresentation.CONCISE
-                else -> AttributeRepresentation.NORMALIZED
-            }
+            val optionsParam = parseOptionsParam(queryParams).bind()
+            val attributeRepresentation = parseAttributeRepresentation(queryParams).bind()
             val includeSysAttrs = optionsParam.contains(OptionsValue.SYS_ATTRS)
             val languageFilter = queryParams.getFirst(QueryParameter.LANG.key)
             val entityRepresentation = EntityRepresentation.forMediaType(acceptMediaType)
@@ -66,6 +49,36 @@ data class NgsiLdDataRepresentation(
                 geometryProperty,
                 timeproperty
             ).right()
+        }
+
+        fun parseAttributeRepresentation(
+            queryParams: MultiValueMap<String, String>
+        ): Either<APIException, AttributeRepresentation> = either {
+            val optionsParam = parseOptionsParam(queryParams).bind()
+            val formatParam = queryParams.getFirst(QueryParameter.FORMAT.key)?.let {
+                FormatValue.fromString(it).bind()
+            }
+            when {
+                formatParam == FormatValue.KEY_VALUES || formatParam == FormatValue.SIMPLIFIED ->
+                    AttributeRepresentation.SIMPLIFIED
+                formatParam == FormatValue.NORMALIZED ->
+                    AttributeRepresentation.NORMALIZED
+                formatParam == FormatValue.CONCISE ->
+                    AttributeRepresentation.CONCISE
+                optionsParam.contains(OptionsValue.KEY_VALUES) || optionsParam.contains(OptionsValue.SIMPLIFIED) ->
+                    AttributeRepresentation.SIMPLIFIED
+                optionsParam.contains(OptionsValue.CONCISE) ->
+                    AttributeRepresentation.CONCISE
+                else -> AttributeRepresentation.NORMALIZED
+            }
+        }
+
+        private fun parseOptionsParam(
+            queryParams: MultiValueMap<String, String>
+        ): Either<APIException, List<OptionsValue>> = either {
+            queryParams.getOrDefault(QueryParameter.OPTIONS.key, emptyList())
+                .flatMap { it.split(",") }
+                .map { OptionsValue.fromString(it).bind() }
         }
     }
 }

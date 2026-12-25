@@ -19,6 +19,7 @@ import com.egm.stellio.search.entity.util.validateMinimalPurgeEntitiesParameters
 import com.egm.stellio.search.entity.util.validateMinimalQueryEntitiesParameters
 import com.egm.stellio.shared.config.ApplicationProperties
 import com.egm.stellio.shared.model.APIException
+import com.egm.stellio.shared.model.AttributeRepresentation
 import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.CompactedAttributeInstance
 import com.egm.stellio.shared.model.ExpandedEntity
@@ -27,6 +28,7 @@ import com.egm.stellio.shared.model.JSONLD_ID_KW
 import com.egm.stellio.shared.model.JSONLD_NONE_KW
 import com.egm.stellio.shared.model.NGSILD_ALL_ENTITIES
 import com.egm.stellio.shared.model.NGSILD_LOCAL
+import com.egm.stellio.shared.model.NgsiLdDataRepresentation.Companion.parseAttributeRepresentation
 import com.egm.stellio.shared.model.NgsiLdDataRepresentation.Companion.parseRepresentations
 import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.model.applyDatasetView
@@ -63,6 +65,7 @@ import com.egm.stellio.shared.util.JsonLdUtils.expandJsonLdEntity
 import com.egm.stellio.shared.util.JsonLdUtils.expandJsonLdTerm
 import com.egm.stellio.shared.util.JsonUtils.deserializeValue
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
+import com.egm.stellio.shared.util.SimplifiedRepresentationUtils.normalizeSimplifiedEntityFragment
 import com.egm.stellio.shared.util.buildQueryResponse
 import com.egm.stellio.shared.util.checkNameIsNgsiLdSupported
 import com.egm.stellio.shared.util.extractPayloadAndContexts
@@ -157,8 +160,8 @@ class EntityHandler(
         @RequestHeader httpHeaders: HttpHeaders,
         @PathVariable entityId: URI,
         @AllowedParameters(
-            implemented = [QP.OBSERVED_AT],
-            notImplemented = [QP.FORMAT, QP.OPTIONS, QP.TYPE, QP.LANG, QP.LOCAL, QP.VIA]
+            implemented = [QP.OBSERVED_AT, QP.FORMAT, QP.OPTIONS, QP.LANG],
+            notImplemented = [QP.TYPE, QP.LOCAL, QP.VIA]
         )
         @RequestParam queryParams: MultiValueMap<String, String>,
         @RequestBody requestBody: Mono<String>
@@ -168,7 +171,17 @@ class EntityHandler(
         val observedAt = queryParams.getFirst(QueryParameter.OBSERVED_AT.key)
             ?.parseTimeParameter(invalidDateParameterMessage(QP.OBSERVED_AT.key))
             ?.getOrElse { return@either BadRequestDataException(it).left().bind<ResponseEntity<*>>() }
-        val expandedAttributes = expandAttributes(normalizeEntityFragment(body), contexts)
+        val simplified =
+            parseAttributeRepresentation(queryParams).bind() == AttributeRepresentation.SIMPLIFIED
+        val lang = queryParams.getFirst(QP.LANG.key)
+        // an unknown entity is left to mergeEntity, which answers a ResourceNotFound
+        val existingEntity =
+            if (simplified || lang != null) entityQueryService.retrieve(entityId).getOrNull()?.toExpandedEntity()
+            else null
+        val fragment = existingEntity
+            ?.let { normalizeSimplifiedEntityFragment(body, it, contexts, simplified, lang) }
+            ?: body
+        val expandedAttributes = expandAttributes(normalizeEntityFragment(fragment), contexts)
 
         val updateResult = entityService.mergeEntity(entityId, expandedAttributes, observedAt).bind()
 

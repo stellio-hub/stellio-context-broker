@@ -29,6 +29,7 @@ import com.egm.stellio.search.temporal.util.composeAggregationSelectClause
 import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.ExpandedAttributeInstances
 import com.egm.stellio.shared.model.JSONLD_VALUE_KW
+import com.egm.stellio.shared.model.NGSILD_NULL
 import com.egm.stellio.shared.model.NGSILD_SCOPE_IRI
 import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.OperationNotSupportedException
@@ -397,7 +398,7 @@ class ScopeService(
 
         addHistoryEntry(
             entityId,
-            emptyList(),
+            listOf(NGSILD_NULL),
             TemporalProperty.DELETED_AT,
             ngsiLdDateTime()
         ).bind()

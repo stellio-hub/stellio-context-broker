@@ -12,7 +12,6 @@ import com.egm.stellio.shared.model.AttributeCompactedType.LISTRELATIONSHIP
 import com.egm.stellio.shared.model.AttributeCompactedType.PROPERTY
 import com.egm.stellio.shared.model.AttributeCompactedType.RELATIONSHIP
 import com.egm.stellio.shared.model.AttributeCompactedType.VOCABPROPERTY
-import com.egm.stellio.shared.queryparameter.QueryParameter
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.NO_ENTITY_MEMBER_AFTER_PROJECTION_MESSAGE
 import com.egm.stellio.shared.util.FEATURES_PROPERTY_TERM
 import com.egm.stellio.shared.util.FEATURE_COLLECTION_TYPE
@@ -21,7 +20,6 @@ import com.egm.stellio.shared.util.GEOMETRY_PROPERTY_TERM
 import com.egm.stellio.shared.util.PROPERTIES_PROPERTY_TERM
 import com.egm.stellio.shared.util.toUri
 import java.net.URI
-import java.util.Locale
 
 typealias CompactedEntity = Map<String, Any>
 typealias CompactedAttributeInstance = Map<String, Any>
@@ -281,68 +279,6 @@ fun CompactedAttributeInstance.getTypeAndValue(): Pair<String, Any?> {
         LISTPROPERTY -> Pair(NGSILD_LISTPROPERTY_TERM, this[NGSILD_LISTPROPERTY_VALUE_LIST_TERM])
         LISTRELATIONSHIP -> Pair(NGSILD_LISTRELATIONSHIP_TERM, this[NGSILD_LISTRELATIONSHIP_OBJECT_LIST_TERM])
     }
-}
-
-fun CompactedEntity.toFilteredLanguageProperties(languageFilter: String): CompactedEntity {
-    val transformationParameters = mapOf(QueryParameter.LANG.key to languageFilter)
-    return this.mapValues { entry ->
-        applyAttributeTransformation(
-            entry,
-            { filterLanguageProperty(it, transformationParameters) },
-            { filterMultiInstanceLanguageProperty(it, transformationParameters) },
-        )
-    }
-}
-
-private fun filterMultiInstanceLanguageProperty(
-    value: List<Map<String, Any>>,
-    transformationParameters: Map<String, String>?
-): Any =
-    value.map {
-        filterLanguageProperty(it, transformationParameters)
-    }
-
-private fun filterLanguageProperty(value: Map<String, Any>, transformationParameters: Map<String, String>?): Any {
-    val languageFilter = transformationParameters?.get(QueryParameter.LANG.key)!!
-    val attributeCompactedType = value[NGSILD_TYPE_TERM]?.let {
-        AttributeCompactedType.forKey(value[NGSILD_TYPE_TERM] as String)
-    }
-
-    return if (attributeCompactedType == LANGUAGEPROPERTY) {
-        val localeRanges = Locale.LanguageRange.parse(languageFilter)
-        val propertyLocales = (value[NGSILD_LANGUAGEMAP_TERM] as Map<String, Any>).keys.sorted()
-        val bestLocaleMatch = Locale.filterTags(localeRanges, propertyLocales)
-            .getOrElse(0) { _ ->
-                // as the list is sorted, @none is the first in the list if it exists
-                propertyLocales.first()
-            }
-
-        value.map { entry ->
-            when {
-                entry.key == NGSILD_TYPE_TERM ->
-                    NGSILD_TYPE_TERM to NGSILD_PROPERTY_TERM
-                entry.key == NGSILD_LANGUAGEMAP_TERM ->
-                    NGSILD_VALUE_TERM to (value[NGSILD_LANGUAGEMAP_TERM] as Map<String, Any>)[bestLocaleMatch]
-                JSONLD_COMPACTED_ATTRIBUTE_CORE_MEMBERS.contains(entry.key) ->
-                    entry.key to entry.value
-                else ->
-                    entry.key to filterLanguageProperty(entry.value as Map<String, Any>, transformationParameters)
-            }
-        }.toMap()
-            .plus(NGSILD_LANG_TERM to bestLocaleMatch)
-    } else value.map { entry ->
-        when {
-            entry.key in setOf(NGSILD_ENTITY_TERM, NGSILD_ENTITY_LIST_TERM) && entry.value is Map<*, *> ->
-                entry.key to (entry.value as CompactedEntity).toFilteredLanguageProperties(languageFilter)
-            entry.key in setOf(NGSILD_ENTITY_TERM, NGSILD_ENTITY_LIST_TERM) && entry.value is List<*> ->
-                entry.key to (entry.value as List<CompactedEntity>).map {
-                    it.toFilteredLanguageProperties(languageFilter)
-                }
-            !JSONLD_COMPACTED_ATTRIBUTE_CORE_MEMBERS.contains(entry.key) ->
-                entry.key to filterLanguageProperty(entry.value as Map<String, Any>, transformationParameters)
-            else -> entry.key to entry.value
-        }
-    }.toMap()
 }
 
 fun CompactedEntity.toGeoJson(geometryProperty: String): Map<String, Any?> {

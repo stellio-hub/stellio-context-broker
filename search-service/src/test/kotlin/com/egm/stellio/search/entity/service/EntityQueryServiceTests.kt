@@ -9,6 +9,7 @@ import com.egm.stellio.search.support.WithKafkaContainer
 import com.egm.stellio.search.support.WithTimescaleContainer
 import com.egm.stellio.search.support.buildDefaultQueryParams
 import com.egm.stellio.shared.model.ResourceNotFoundException
+import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.assertJsonPayloadsAreEqual
 import com.egm.stellio.shared.util.loadAndPrepareSampleData
@@ -240,6 +241,26 @@ class EntityQueryServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
         entityQueryService.checkEntityExistence(entity01Uri).shouldSucceed()
         entityQueryService.checkEntityExistence(entity02Uri)
+            .shouldFail { assert(it is ResourceNotFoundException) }
+    }
+
+    @Test
+    fun `checkEntityTypes should check the types of an entity against a type selection`() = runTest {
+        loadMinimalEntity(entity01Uri, setOf(BEEHIVE_IRI))
+            .sampleDataToNgsiLdEntity()
+            .map {
+                entityService.createEntityPayload(
+                    it.second,
+                    it.first,
+                    now
+                )
+            }
+
+        entityQueryService.checkEntityTypes(entity01Uri, BEEHIVE_IRI).shouldSucceed()
+        entityQueryService.checkEntityTypes(entity01Uri, "$APIARY_IRI|$BEEHIVE_IRI").shouldSucceed()
+        entityQueryService.checkEntityTypes(entity01Uri, APIARY_IRI)
+            .shouldFail { assert(it is ResourceNotFoundException) }
+        entityQueryService.checkEntityTypes(entity02Uri, BEEHIVE_IRI)
             .shouldFail { assert(it is ResourceNotFoundException) }
     }
 

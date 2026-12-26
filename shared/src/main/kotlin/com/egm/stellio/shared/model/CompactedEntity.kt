@@ -441,10 +441,12 @@ fun List<CompactedEntity>.toFinalRepresentation(
         it.toFinalRepresentation(ngsiLdDataRepresentation)
     }.let {
         if (ngsiLdDataRepresentation.entityRepresentation == EntityRepresentation.GEO_JSON) {
+            // TS 104 175 §5.3.3.3.2: the @context is given once, for the whole FeatureCollection
+            val context = it.firstOrNull()?.get(JSONLD_CONTEXT_KW)
             mapOf(
                 NGSILD_TYPE_TERM to FEATURE_COLLECTION_TYPE,
-                FEATURES_PROPERTY_TERM to it
-            )
+                FEATURES_PROPERTY_TERM to it.map { feature -> feature.minus(JSONLD_CONTEXT_KW) }
+            ).plus(context?.let { mapOf(JSONLD_CONTEXT_KW to context) }.orEmpty())
         } else it
     }
 

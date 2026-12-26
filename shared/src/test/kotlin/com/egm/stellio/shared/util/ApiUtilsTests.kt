@@ -438,4 +438,10 @@ class ApiUtilsTests {
             assertEquals("Invalid type selection: '(BeeHive'", it.message)
         }
     }
+
+    @Test
+    fun `getApplicable should return the matched media type without its parameters`() {
+        listOf(MediaType.parseMediaType("application/geo+json;q=0.9")).getApplicable()
+            .shouldSucceedWith { assertEquals(GEO_JSON_MEDIA_TYPE, it) }
+    }
 }

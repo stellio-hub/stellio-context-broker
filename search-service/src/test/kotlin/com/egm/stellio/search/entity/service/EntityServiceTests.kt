@@ -81,6 +81,7 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -129,6 +130,11 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             .execute()
     }
 
+    @BeforeEach
+    fun allowEntityModifications() {
+        coEvery { authorizationService.userCanModifyEntity(any(), any(), any()) } returns Unit.right()
+    }
+
     @AfterEach
     fun clearEntityPayloadTable() {
         r2dbcEntityTemplate.delete<Entity>().from("entity_payload").all().block()
@@ -164,7 +170,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     @Test
     @WithMockCustomUser(sub = USER_UUID, name = "Mock User")
     fun `createEntity should only create an entity payload for a minimal entity`() = runTest {
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { entityEventService.publishEntityCreateEvent(any(), any()) } returns Unit
         coEvery {
             entityAttributeService.createAttributes(any(), any(), any(), any())
@@ -186,7 +192,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             }
 
         coVerify {
-            authorizationService.userCanCreateEntities()
+            authorizationService.userCanCreateEntity(ngsiLdEntity)
             entityAttributeService.createAttributes(
                 any(),
                 any(),
@@ -202,24 +208,33 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     }
 
     @Test
-    fun `createEntity should not create an entity when one already exists`() = runTest {
+    fun `createEntity should return a conflict for an authorized caller when the entity already exists`() = runTest {
         val (jsonLdEntity, ngsiLdEntity) =
             loadMinimalEntity(entity01Uri, setOf(BEEHIVE_IRI)).sampleDataToNgsiLdEntity().shouldSucceedAndResult()
-        entityService.createEntityPayload(
-            ngsiLdEntity,
-            jsonLdEntity,
-            now,
-        )
+        coEvery { authorizationService.userCanCreateEntity(ngsiLdEntity) } returns Unit.right()
+        entityService.createEntityPayload(ngsiLdEntity, jsonLdEntity, now).shouldSucceed()
 
-        entityService.createEntity(
-            ngsiLdEntity,
-            jsonLdEntity
-        ).shouldFail { assertInstanceOf(AlreadyExistsException::class.java, it) }
+        entityService.createEntity(ngsiLdEntity, jsonLdEntity)
+            .shouldFail { assertInstanceOf(AlreadyExistsException::class.java, it) }
+    }
+
+    @Test
+    fun `createEntity should return the same access denial whether the entity exists or not`() = runTest {
+        val (jsonLdEntity, ngsiLdEntity) =
+            loadMinimalEntity(entity01Uri, setOf(BEEHIVE_IRI)).sampleDataToNgsiLdEntity().shouldSucceedAndResult()
+        val accessDenied = AccessDeniedException("Unauthorized")
+        coEvery { authorizationService.userCanCreateEntity(ngsiLdEntity) } returns accessDenied.left()
+
+        entityService.createEntity(ngsiLdEntity, jsonLdEntity).shouldFail { assertEquals(accessDenied, it) }
+
+        entityService.createEntityPayload(ngsiLdEntity, jsonLdEntity, now).shouldSucceed()
+
+        entityService.createEntity(ngsiLdEntity, jsonLdEntity).shouldFail { assertEquals(accessDenied, it) }
     }
 
     @Test
     fun `createEntity should return errors found when creating attributes`() = runTest {
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.createAttributes(any(), any(), any(), any())
         } returns BadRequestDataException("").left()
@@ -250,7 +265,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
         coEvery {
             entityAttributeService.deleteAttributes(any(), any())
         } returns emptyList<SucceededAttributeOperationResult>().right()
-        coEvery { authorizationService.userCanAdminEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.createAttributes(any(), any(), any(), any())
         } returns emptyList<SucceededAttributeOperationResult>().right()
@@ -281,9 +296,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
         coEvery {
             entityAttributeService.deleteAttributes(any(), any())
         } returns emptyList<SucceededAttributeOperationResult>().right()
-        coEvery {
-            authorizationService.userCanAdminEntity(any())
-        } returns AccessDeniedException("Unauthorized").left()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns AccessDeniedException("Unauthorized").left()
 
         val (expandedEntity, ngsiLdEntity) =
             loadMinimalEntity(entity01Uri, setOf(BEEHIVE_IRI))
@@ -333,7 +346,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `mergeEntity should merge an entity`() = runTest {
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.createAttributes(any(), any(), any(), any())
@@ -367,8 +380,8 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             }
 
         coVerify {
-            authorizationService.userCanCreateEntities()
-            authorizationService.userCanUpdateEntity(beehiveTestCId)
+            authorizationService.userCanCreateEntity(ngsiLdEntity)
+            authorizationService.userCanModifyEntity(match { it.entityId == beehiveTestCId }, any(), any())
             entityAttributeService.createAttributes(
                 any(),
                 any(),
@@ -388,7 +401,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `mergeEntity should merge an entity with new types`() = runTest {
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.createAttributes(any(), any(), any(), any())
@@ -428,7 +441,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `mergeEntity should merge an entity with new types and scopes`() = runTest {
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.createAttributes(any(), any(), any(), any())
@@ -479,7 +492,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     @Test
     fun `replaceEntity should replace an entity`() = runTest {
         // called when creating the initial entity
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.createAttributes(any(), any(), any(), any())
         } returns emptyList<SucceededAttributeOperationResult>().right()
@@ -527,7 +540,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             }
 
         coVerify {
-            authorizationService.userCanUpdateEntity(beehiveTestCId)
+            authorizationService.userCanModifyEntity(match { it.entityId == beehiveTestCId }, any(), any())
             entityAttributeService.deleteAttribute(beehiveTestCId, NAME_IRI, null, false, any())
             entityAttributeService.appendAttributes(
                 beehiveTestCId,
@@ -680,7 +693,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `permanentlyDeleteAttribute should update the modifiedAt member when a single instance is deleted`() = runTest {
-        coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any(), any())
         } returns Unit.right()
@@ -700,7 +713,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `permanentlyDeleteAttribute should update the modifiedAt member when all instances are deleted`() = runTest {
-        coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any(), any())
         } returns Unit.right()
@@ -832,7 +845,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `permanentlyDeleteEntity should permanently delete an entity`() = runTest {
-        coEvery { authorizationService.userCanAdminEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
         coEvery { entityAttributeService.permanentlyDeleteAttributes(any()) } returns Unit.right()
         coEvery { authorizationService.removeRightsOnEntity(any()) } returns Unit.right()
 
@@ -856,7 +869,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `permanentlyDeleteAttribute should permanently delete an attribute`() = runTest {
-        coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any(), any())
         } returns Unit.right()
@@ -892,7 +905,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `permanentlyDeleteAttribute should return a ResourceNotFound error for an unknown attribute`() = runTest {
-        coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any(), any())
         } returns ResourceNotFoundException("Entity does not exist").left()
@@ -928,7 +941,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     @Test
     fun `permanentlyDeleteAttribute should return a ResourceNotFound error when the entity no longer exists`() =
         runTest {
-            coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
+            coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
             coEvery {
                 entityAttributeService.checkEntityAndAttributeExistence(any(), any(), any(), any(), any())
             } returns Unit.right()
@@ -1192,7 +1205,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     @Test
     fun `purgeEntities should delete each entity matching the query`() = runTest {
         coEvery { authorizationService.getAccessRightWithClauseAndFilter(any()) } returns null
-        coEvery { authorizationService.userCanAdminEntity(any()) } returns Unit.right()
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns Unit.right()
         coEvery {
             entityAttributeService.deleteAttributes(any(), any())
         } returns emptyList<SucceededAttributeOperationResult>().right()
@@ -1371,7 +1384,7 @@ class EntityServiceTests : WithTimescaleContainer, WithKafkaContainer() {
     @Test
     fun `purgeEntities should collect errors and successes when some operations fail`() = runTest {
         coEvery { authorizationService.getAccessRightWithClauseAndFilter(any()) } returns null
-        coEvery { authorizationService.userCanAdminEntity(any()) } returns
+        coEvery { authorizationService.userCanDeleteEntity(any()) } returns
             AccessDeniedException("User is not allowed to purge entity $entity01Uri").left()
 
         loadMinimalEntity(entity01Uri, setOf(BEEHIVE_IRI))

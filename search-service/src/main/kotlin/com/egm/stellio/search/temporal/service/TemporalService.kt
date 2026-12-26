@@ -5,6 +5,7 @@ import arrow.core.Either.Left
 import arrow.core.Either.Right
 import arrow.core.raise.either
 import com.egm.stellio.search.authorization.permission.service.AuthorizationService
+import com.egm.stellio.search.entity.model.Entity
 import com.egm.stellio.search.entity.service.EntityQueryService
 import com.egm.stellio.search.entity.service.EntityService
 import com.egm.stellio.shared.model.APIException
@@ -13,6 +14,7 @@ import com.egm.stellio.shared.model.ExpandedAttributes
 import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.NGSILD_OBSERVED_AT_IRI
+import com.egm.stellio.shared.model.NGSILD_SCOPE_IRI
 import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.addCoreMembers
 import com.egm.stellio.shared.model.getMemberValueAsDateTime
@@ -32,11 +34,12 @@ class TemporalService(
 
     enum class CreateOrUpdateResult { CREATED, UPSERTED }
 
+    @Transactional
     suspend fun createOrUpdateTemporalEntity(
         entityId: URI,
         jsonLdTemporalEntity: ExpandedEntity
     ): Either<APIException, CreateOrUpdateResult> = either {
-        entityQueryService.isMarkedAsDeleted(entityId).let {
+        entityQueryService.retrieve(entityId, excludeDeleted = false).let {
             when (it) {
                 is Left -> {
                     createTemporalEntity(
@@ -48,10 +51,9 @@ class TemporalService(
                 }
                 is Right -> {
                     upsertTemporalEntity(
-                        entityId,
+                        it.value,
                         jsonLdTemporalEntity,
-                        jsonLdTemporalEntity.getAttributes().sorted(),
-                        it.value
+                        jsonLdTemporalEntity.getAttributes().sorted()
                     ).bind()
                     CreateOrUpdateResult.UPSERTED
                 }
@@ -64,31 +66,30 @@ class TemporalService(
         jsonLdTemporalEntity: ExpandedEntity,
         sortedJsonLdInstances: ExpandedAttributes
     ): Either<APIException, Unit> = either {
-        authorizationService.userCanCreateEntities().bind()
-
         val (expandedEntity, ngsiLdEntity) = parseExpandedInstances(sortedJsonLdInstances, jsonLdTemporalEntity).bind()
         entityService.createEntity(ngsiLdEntity, expandedEntity).bind()
         entityService.upsertAttributes(
             entityId,
             sortedJsonLdInstances.removeFirstInstances()
         ).bind()
-        authorizationService.createEntityOwnerRight(entityId).bind()
     }
 
     internal suspend fun upsertTemporalEntity(
-        entityId: URI,
+        storedEntity: Entity,
         jsonLdTemporalEntity: ExpandedEntity,
-        sortedJsonLdInstances: ExpandedAttributes,
-        isDeleted: Boolean
+        sortedJsonLdInstances: ExpandedAttributes
     ): Either<APIException, Unit> = either {
-        authorizationService.userCanUpdateEntity(entityId).bind()
-        if (isDeleted) {
+        if (storedEntity.deletedAt != null) {
             val (expandedEntity, ngsiLdEntity) =
                 parseExpandedInstances(sortedJsonLdInstances, jsonLdTemporalEntity).bind()
+            authorizationService.userCanModifyEntity(storedEntity, ngsiLdEntity.types, ngsiLdEntity.scopes).bind()
+            authorizationService.userCanCreateEntity(ngsiLdEntity).bind()
             entityService.createEntityPayload(ngsiLdEntity, expandedEntity, ngsiLdDateTime()).bind()
+        } else {
+            authorizationService.userCanUpdateEntity(storedEntity.entityId).bind()
         }
         entityService.upsertAttributes(
-            entityId,
+            storedEntity.entityId,
             sortedJsonLdInstances
         ).bind()
     }
@@ -101,7 +102,8 @@ class TemporalService(
         val expandedEntity = ExpandedEntity(
             sortedJsonLdInstances
                 .keepFirstInstances()
-                .addCoreMembers(jsonLdTemporalEntity.id, jsonLdTemporalEntity.types)
+                .addCoreMembers(jsonLdTemporalEntity.id, jsonLdTemporalEntity.types) +
+                jsonLdTemporalEntity.members.filterKeys { it == NGSILD_SCOPE_IRI }
         )
         val ngsiLdEntity = expandedEntity.toNgsiLdEntity().bind()
 
@@ -175,7 +177,7 @@ class TemporalService(
         instanceId: URI
     ): Either<APIException, Unit> = either {
         entityQueryService.checkEntityExistence(entityId).bind()
-        authorizationService.userCanUpdateEntity(entityId).bind()
+        authorizationService.userCanDeleteEntity(entityId).bind()
 
         attributeInstanceService.deleteInstance(entityId, attributeName, instanceId).bind()
     }

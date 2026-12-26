@@ -16,5 +16,5 @@ object PermissionUtils {
         assignee: Sub = MOCK_USER_SUB,
         action: Action = Action.READ,
         assigner: Sub = MOCK_USER_SUB,
-    ) = Permission(id, target = target, assignee = assignee, action = action, assigner = assigner)
+    ) = Permission(id, target = target, assignee = assignee, action = setOf(action), assigner = assigner)
 }

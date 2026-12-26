@@ -26,7 +26,6 @@ import kotlinx.coroutines.test.runTest
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -130,7 +129,7 @@ class EntityQueryServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
     @Test
     fun `queryEntities should return a list of JSON-LD entities when querying entities`() = runTest {
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { authorizationService.createEntityOwnerRight(any()) } returns Unit.right()
         coEvery { authorizationService.getAccessRightWithClauseAndFilter() } returns null
 
@@ -240,26 +239,6 @@ class EntityQueryServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
         entityQueryService.checkEntityExistence(entity01Uri).shouldSucceed()
         entityQueryService.checkEntityExistence(entity02Uri)
-            .shouldFail { assert(it is ResourceNotFoundException) }
-    }
-
-    @Test
-    fun `isMarkedAsDeleted should check the state of an entity`() = runTest {
-        loadMinimalEntity(entity01Uri, setOf(BEEHIVE_IRI))
-            .sampleDataToNgsiLdEntity()
-            .map {
-                entityService.createEntityPayload(
-                    it.second,
-                    it.first,
-                    now
-                )
-            }
-
-        entityQueryService.isMarkedAsDeleted(entity01Uri)
-            .shouldSucceedWith {
-                assertFalse(it)
-            }
-        entityQueryService.isMarkedAsDeleted(entity02Uri)
             .shouldFail { assert(it is ResourceNotFoundException) }
     }
 }

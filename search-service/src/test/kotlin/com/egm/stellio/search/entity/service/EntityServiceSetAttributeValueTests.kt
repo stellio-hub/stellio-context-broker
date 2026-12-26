@@ -73,7 +73,7 @@ class EntityServiceSetAttributeValueTests : WithTimescaleContainer, WithKafkaCon
     fun createEntity() = runTest {
         every { kafkaHealthService.isAvailable() } returns true
         every { kafkaTemplate.send(any(), any(), any()) } returns CompletableFuture()
-        coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
+        coEvery { authorizationService.userCanCreateEntity(any()) } returns Unit.right()
         coEvery { authorizationService.createEntityOwnerRight(any()) } returns Unit.right()
         coEvery { authorizationService.userCanUpdateEntity(any()) } returns Unit.right()
         coEvery { authorizationService.createScopesOwnerRights(any()) } returns Unit.right()

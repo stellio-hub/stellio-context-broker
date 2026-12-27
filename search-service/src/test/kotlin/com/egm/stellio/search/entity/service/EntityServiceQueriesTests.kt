@@ -377,7 +377,8 @@ class EntityServiceQueriesTests : WithTimescaleContainer, WithKafkaContainer() {
                 EntitiesQueryFromGet(
                     q = parseQQuery(q).shouldSucceedAndResult(),
                     paginationQuery = PaginationQuery(limit = 30, offset = 0),
-                    contexts = APIC_COMPOUND_CONTEXTS
+                    contexts = APIC_COMPOUND_CONTEXTS,
+                    langProperties = setOf("localizedName", "localizedUrl", "langSub")
                 ),
                 null
             )
@@ -385,6 +386,31 @@ class EntityServiceQueriesTests : WithTimescaleContainer, WithKafkaContainer() {
         assertEquals(expectedCount, entitiesIds.size)
         if (expectedListOfEntities != null)
             assertThat(expectedListOfEntities.split(",")).containsAll(entitiesIds.toListOfString())
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "localizedName[en]==\"Bee Hive One\", 0",
+        "localizedName[*]==\"Bee Hive One\", 0",
+        "localizedName[en]~=\"Bee.*\", 0",
+        "localizedUrl[en]==http://localhost/en/beehive, 0",
+        "localizedName==\"Bee Hive One\", 1"
+    )
+    fun `queryEntities should read the trailing path as JSON member names when not named in langProperties`(
+        q: String,
+        expectedCount: Int
+    ) = runTest {
+        val entitiesIds =
+            entityQueryService.queryEntities(
+                EntitiesQueryFromGet(
+                    q = parseQQuery(q).shouldSucceedAndResult(),
+                    paginationQuery = PaginationQuery(limit = 30, offset = 0),
+                    contexts = APIC_COMPOUND_CONTEXTS
+                ),
+                null
+            )
+
+        assertEquals(expectedCount, entitiesIds.size)
     }
 
     @ParameterizedTest

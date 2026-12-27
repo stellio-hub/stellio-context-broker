@@ -44,7 +44,9 @@ data class Query private constructor(
     @JsonDeserialize(converter = CommaSeparatedToSetConverter::class)
     val jsonKeys: Set<String>? = null,
     @JsonDeserialize(converter = CommaSeparatedToSetConverter::class)
-    val expandValues: Set<String>? = null
+    val expandValues: Set<String>? = null,
+    @JsonDeserialize(converter = CommaSeparatedToSetConverter::class)
+    val langProperties: Set<String>? = null
 ) {
     companion object {
         private val notImplementedMembers = listOf("csf", "createEntityMap", "entityMapLifetime")

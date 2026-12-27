@@ -16,6 +16,7 @@ import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.BEEHIVE_TERM
 import com.egm.stellio.shared.util.BEEKEEPER_IRI
 import com.egm.stellio.shared.util.BEEKEEPER_TERM
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidLanguageTagInQQueryMessage
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.INCOMING_TERM
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE
@@ -821,4 +822,25 @@ class SubscriptionTests {
                     !it.containsKey(NGSILD_CREATED_AT_TERM)
             }
     }
+
+    @Test
+    fun `validate should reject a q trailing path that is not a language tag for an attribute in langProperties`() =
+        runTest {
+            val payload = mapOf(
+                "id" to beehiveId,
+                "type" to NGSILD_SUBSCRIPTION_TERM,
+                "entities" to listOf(mapOf("type" to BEEHIVE_IRI)),
+                "q" to "street[city]==\"Berlin\"",
+                "langProperties" to "street",
+                "notification" to mapOf("endpoint" to mapOf("uri" to "http://my.endpoint/notifiy"))
+            )
+
+            val subscription = deserialize(payload, APIC_COMPOUND_CONTEXTS).shouldSucceedAndResult()
+            assertEquals(setOf("street"), subscription.langProperties)
+            subscription.validate()
+                .shouldFail {
+                    assertInstanceOf<BadRequestDataException>(it)
+                    assertEquals(invalidLanguageTagInQQueryMessage("street[city]"), it.message)
+                }
+        }
 }

@@ -30,6 +30,7 @@ import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.MISSING_REQUIRED
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.MISSING_REQUIRED_QUERY_PARAMETER_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.TYPE_WILDCARD_WITH_LOCAL_EQUAL_FALSE
 import com.egm.stellio.shared.util.JsonLdUtils
+import com.egm.stellio.shared.util.checkLanguageTags
 import com.egm.stellio.shared.util.decode
 import com.egm.stellio.shared.util.expandTypeSelection
 import com.egm.stellio.shared.util.parseAttrsParameter
@@ -91,6 +92,8 @@ fun composeEntitiesQueryFromGet(
     ).bind()
     val jsonKeys = parseQueryParameter(queryParams.getFirst(QueryParameter.JSON_KEYS.key))
     val expandValues = parseQueryParameter(queryParams.getFirst(QueryParameter.EXPAND_VALUES.key))
+    val langProperties = parseQueryParameter(queryParams.getFirst(QueryParameter.LANG_PROPERTIES.key))
+    q?.checkLanguageTags(langProperties, contexts)?.bind()
 
     EntitiesQueryFromGet(
         ids = ids,
@@ -109,7 +112,8 @@ fun composeEntitiesQueryFromGet(
         ordering = ordering,
         contexts = contexts,
         jsonKeys = jsonKeys,
-        expandValues = expandValues
+        expandValues = expandValues,
+        langProperties = langProperties
     )
 }
 
@@ -164,6 +168,8 @@ fun composeEntitiesQueryFromPost(
             .copy(typeSelection = expandTypeSelection(entitySelector.typeSelection, contexts)!!)
     }
     val q = query.q?.let { parseQQuery(it).bind() }
+    val langProperties = query.langProperties.orEmpty()
+    q?.checkLanguageTags(langProperties, contexts)?.bind()
     val attrs = query.attrs.orEmpty().map { JsonLdUtils.expandJsonLdTerm(it.trim(), contexts) }.toSet()
     val (pick, omit) = parsePickOmitParameters(
         query.pick?.joinToString(","),
@@ -218,7 +224,8 @@ fun composeEntitiesQueryFromPost(
         ordering = ordering,
         contexts = contexts,
         jsonKeys = jsonKeys,
-        expandValues = expandValues
+        expandValues = expandValues,
+        langProperties = langProperties
     )
 }
 

@@ -8,8 +8,11 @@ import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.isWildcardTypeSelection
+import com.egm.stellio.shared.queryparameter.AttributePath
 import com.egm.stellio.shared.queryparameter.QNode
+import com.egm.stellio.shared.queryparameter.rawPaths
 import com.egm.stellio.shared.queryparameter.toSqlJsonPath
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidLanguageTagInQQueryMessage
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidScopeQQueryMessage
 
 fun String.quote(): String =
@@ -54,10 +57,18 @@ fun buildQQuery(
     qNode: QNode,
     jsonKeys: Set<String> = emptySet(),
     expandValues: Set<String> = emptySet(),
+    langProperties: Set<String> = emptySet(),
     contexts: List<String>,
     target: ExpandedEntity? = null
 ): String =
-    qNode.toSqlJsonPath(jsonKeys, expandValues, contexts, target)
+    qNode.toSqlJsonPath(jsonKeys, expandValues, langProperties, contexts, target)
+
+// the trailing path of an attribute named in langProperties shall be a language tag (TS 104 175 §7.2.3.2)
+fun QNode.checkLanguageTags(langProperties: Set<String>, contexts: List<String>): Either<APIException, Unit> =
+    rawPaths()
+        .firstOrNull { AttributePath(it, contexts, langProperties = langProperties).hasInvalidLanguageTag }
+        ?.let { BadRequestDataException(invalidLanguageTagInQQueryMessage(it)).left() }
+        ?: Unit.right()
 
 // ScopesQ grammar of TS 104 175 §7.2.5, except the leading "/" is optional as it is in the Scope grammar (§5.2.7),
 // otherwise a scope like "a/b" could not be queried

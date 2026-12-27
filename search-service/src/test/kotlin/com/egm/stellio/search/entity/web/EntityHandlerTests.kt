@@ -2964,6 +2964,15 @@ class EntityHandlerTests {
     }
 
     @Test
+    fun `purge entities should return 501 when csf is given`() {
+        webClient.delete()
+            .uri("/ngsi-ld/v1/entities?type=$BEEHIVE_TERM&csf=endpoint==%22http://my.csr.endpoint/%22")
+            .exchange()
+            .expectStatus().isEqualTo(HttpStatus.NOT_IMPLEMENTED)
+            .expectBody().jsonPath("$.type").isEqualTo("https://uri.etsi.org/ngsi-ld/errors/NotImplemented")
+    }
+
+    @Test
     fun `purge entities with keep parameter should call purgeEntities with expanded keep parameter`() {
         coEvery {
             entityService.purgeEntities(any(), any(), any())

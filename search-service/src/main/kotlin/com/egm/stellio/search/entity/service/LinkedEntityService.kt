@@ -65,7 +65,9 @@ class LinkedEntityService(
         val roots = compactedEntities.map {
             LinkedEntityNode(it[NGSILD_ID_TERM] as? String, it, entitiesQuery.pick, entitiesQuery.omit)
         }
-        val (nodes, warnings) = enrichWithLinkedEntities(roots, entitiesQuery, httpHeaders, 1.toUInt()).bind()
+        val encountered = roots.mapNotNull { it.id }.toSet() + linkedEntityQuery.containedBy.map { it.toString() }
+        val (nodes, warnings) =
+            enrichWithLinkedEntities(roots, encountered, entitiesQuery, httpHeaders, 1.toUInt()).bind()
 
         // in the flat representation, a Linked Entity reached through different paths is returned once,
         // with the union of the Attributes projected along each path
@@ -103,10 +105,12 @@ class LinkedEntityService(
      * Returns the given nodes, with their Linked Entities inlined (inline join) or followed by their Linked Entities
      * (flat join).
      *
-     * Linked Entities of a level are retrieved at once, then projected for each path reaching them.
+     * Linked Entities of a level are retrieved at once, then projected for each path reaching them. A Linked Entity
+     * already encountered at a shallower depth (or listed in containedBy) is not retrieved again.
      */
     private suspend fun enrichWithLinkedEntities(
         nodes: List<LinkedEntityNode>,
+        encountered: Set<String>,
         entitiesQuery: EntitiesQuery,
         httpHeaders: HttpHeaders,
         currentLevel: UInt
@@ -118,15 +122,16 @@ class LinkedEntityService(
             node.entity.getRelationshipsNamesWithObjects().flatMap { (relationshipName, objectIds) ->
                 objectIds.map { node.linkedEntityNodeKey(relationshipName, it.toString()) }
             }
-        }.distinct()
+        }.distinct().filter { it.id !in encountered }
         if (childrenKeys.isEmpty())
             return (nodes to emptyList<NGSILDWarning>()).right()
 
-        val localLinkedEntities =
-            queryLocalLinkedEntities(childrenKeys.map { it.id.toUri() }.toSet(), entitiesQuery).bind()
+        val childrenIds = childrenKeys.map { it.id }.toSet()
+        val localLinkedEntities = queryLocalLinkedEntities(childrenIds.map { it.toUri() }.toSet(), entitiesQuery).bind()
         val (warnings, mergedLinkedEntities) = mergeWithRemoteLinkedEntities(
             localLinkedEntities,
-            nodes.map { it.entity }.getRelationshipsObjectsWithObjectTypes(),
+            nodes.map { it.entity }.getRelationshipsObjectsWithObjectTypes()
+                .filterKeys { it.toString() in childrenIds },
             entitiesQuery,
             httpHeaders
         )
@@ -141,8 +146,13 @@ class LinkedEntityService(
         }
 
         val (enrichedChildren, nextLevelsWarnings) =
-            enrichWithLinkedEntities(children.map { it.second }, entitiesQuery, httpHeaders, currentLevel.inc())
-                .bind()
+            enrichWithLinkedEntities(
+                children.map { it.second },
+                encountered + childrenIds,
+                entitiesQuery,
+                httpHeaders,
+                currentLevel.inc()
+            ).bind()
 
         val enrichedNodes = when (entitiesQuery.linkedEntityQuery!!.join) {
             JoinType.FLAT -> nodes + enrichedChildren

@@ -14,7 +14,7 @@ interface WithTimescaleContainer {
         private const val DB_USER = "stellio_search"
         private const val DB_PASSWORD = "stellio_search_db_password"
 
-        private const val DEFAULT_TIMESCALE_IMAGE = "stellio/stellio-timescale-postgis:18-2.31.0-3.7"
+        private const val DEFAULT_TIMESCALE_IMAGE = "stellio/stellio-timescale-postgis:18-2.32.3-3.7"
 
         // allows the CI to run the tests against other supported versions (see db-compatibility.yml workflow)
         private const val TIMESCALE_IMAGE_ENV_VAR = "STELLIO_TEST_TIMESCALE_IMAGE"

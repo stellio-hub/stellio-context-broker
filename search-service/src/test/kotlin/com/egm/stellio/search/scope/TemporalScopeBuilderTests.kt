@@ -6,6 +6,7 @@ import com.egm.stellio.search.temporal.model.AttributeInstance.TemporalProperty
 import com.egm.stellio.search.temporal.model.TemporalEntitiesQueryFromGet
 import com.egm.stellio.search.temporal.model.TemporalQuery
 import com.egm.stellio.search.temporal.util.TemporalRepresentation
+import com.egm.stellio.shared.model.NGSILD_NULL
 import com.egm.stellio.shared.util.JsonUtils
 import com.egm.stellio.shared.util.assertJsonPayloadsAreEqual
 import com.egm.stellio.shared.util.loadSampleData
@@ -20,6 +21,8 @@ import java.time.ZonedDateTime
 class TemporalScopeBuilderTests {
 
     private val entityId = "urn:ngsi-ld:Beehive:1234".toUri()
+
+    private val deletedAt = ZonedDateTime.parse("2020-03-25T08:31:17.965206Z")
 
     @Test
     fun `buildScopeAttributeInstances should build an aggregated temporal representation of scopes`() {
@@ -153,4 +156,69 @@ class TemporalScopeBuilderTests {
             JsonUtils.serializeObject(scopeHistory)
         )
     }
+
+    @Test
+    fun `buildScopeAttributeInstances should render a deleted scope as the NGSI-LD Null in temporal values`() {
+        val scopeHistory = TemporalScopeBuilder.buildScopeAttributeInstances(
+            listOf(SimplifiedScopeInstanceResult(entityId, listOf(NGSILD_NULL), deletedAt)),
+            buildTemporalEntitiesQuery(TemporalRepresentation.TEMPORAL_VALUES)
+        )
+
+        assertJsonPayloadsAreEqual(
+            """
+            {
+              "https://uri.etsi.org/ngsi-ld/scope": {
+                "@type": [ "https://uri.etsi.org/ngsi-ld/Property" ],
+                "https://uri.etsi.org/ngsi-ld/hasValues": [
+                  { "@list": [ { "@list": [ { "@value": "urn:ngsi-ld:null" }, { "@value": "$deletedAt" } ] } ] }
+                ]
+              }
+            }
+            """.trimIndent(),
+            JsonUtils.serializeObject(scopeHistory)
+        )
+    }
+
+    @Test
+    fun `buildScopeAttributeInstances should render a deleted scope as the NGSI-LD Null in a full representation`() {
+        val scopeHistory = TemporalScopeBuilder.buildScopeAttributeInstances(
+            listOf(
+                FullScopeInstanceResult(
+                    entityId,
+                    listOf(NGSILD_NULL),
+                    deletedAt,
+                    TemporalProperty.DELETED_AT.propertyName
+                )
+            ),
+            buildTemporalEntitiesQuery(TemporalRepresentation.NORMALIZED)
+        )
+
+        assertJsonPayloadsAreEqual(
+            """
+            {
+              "https://uri.etsi.org/ngsi-ld/scope": [
+                {
+                  "@type": [ "https://uri.etsi.org/ngsi-ld/Property" ],
+                  "https://uri.etsi.org/ngsi-ld/hasValue": [ { "@value": "urn:ngsi-ld:null" } ],
+                  "https://uri.etsi.org/ngsi-ld/deletedAt": [
+                    { "@type": "https://uri.etsi.org/ngsi-ld/DateTime", "@value": "$deletedAt" }
+                  ]
+                }
+              ]
+            }
+            """.trimIndent(),
+            JsonUtils.serializeObject(scopeHistory)
+        )
+    }
+
+    private fun buildTemporalEntitiesQuery(temporalRepresentation: TemporalRepresentation) =
+        TemporalEntitiesQueryFromGet(
+            entitiesQuery = buildDefaultQueryParams(),
+            temporalQuery = buildDefaultTestTemporalQuery(
+                TemporalQuery.Timerel.AFTER,
+                Instant.now().atZone(ZoneOffset.UTC).minusHours(1),
+            ),
+            temporalRepresentation = temporalRepresentation,
+            withAudit = false
+        )
 }

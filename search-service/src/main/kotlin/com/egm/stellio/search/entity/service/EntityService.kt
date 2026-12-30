@@ -649,7 +649,12 @@ class EntityService(
             val previousEntity = deleteEntityPayload(entityId, deletedAt, deletedEntityPayload).bind()
             val deleteOperationResult = entityAttributeService.deleteAttributes(entityId, deletedAt).bind()
             if (!previousEntity.scopes.isNullOrEmpty())
-                scopeService.addHistoryEntry(entityId, emptyList(), TemporalProperty.DELETED_AT, deletedAt).bind()
+                scopeService.addHistoryEntry(
+                    entityId,
+                    listOf(NGSILD_NULL),
+                    TemporalProperty.DELETED_AT,
+                    deletedAt
+                ).bind()
 
             entityEventService.publishAttributeDeletesOnEntityDeleteEvent(
                 sub,

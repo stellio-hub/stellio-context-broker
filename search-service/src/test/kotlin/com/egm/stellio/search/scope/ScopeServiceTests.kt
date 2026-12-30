@@ -17,6 +17,7 @@ import com.egm.stellio.search.temporal.model.AttributeInstance.TemporalProperty
 import com.egm.stellio.search.temporal.model.TemporalEntitiesQueryFromGet
 import com.egm.stellio.search.temporal.model.TemporalQuery
 import com.egm.stellio.search.temporal.util.TemporalRepresentation
+import com.egm.stellio.shared.model.NGSILD_NULL
 import com.egm.stellio.shared.model.NGSILD_SCOPE_IRI
 import com.egm.stellio.shared.model.getScopes
 import com.egm.stellio.shared.queryparameter.PaginationQuery
@@ -583,6 +584,23 @@ class ScopeServiceTests : WithTimescaleContainer, WithKafkaContainer() {
             )
         ).shouldSucceedAndResult()
         assertThat(scopeHistoryEntries).hasSize(1)
+
+        val deletedScopeEntries = scopeService.retrieveHistory(
+            listOf(beehiveTestCId),
+            TemporalEntitiesQueryFromGet(
+                EntitiesQueryFromGet(
+                    paginationQuery = PaginationQuery(limit = 100, offset = 0),
+                    contexts = APIC_COMPOUND_CONTEXTS
+                ),
+                temporalQuery = buildDefaultTestTemporalQuery(
+                    timeproperty = TemporalProperty.DELETED_AT,
+                ),
+                temporalRepresentation = TemporalRepresentation.NORMALIZED,
+                withAudit = false
+            )
+        ).shouldSucceedAndResult()
+        assertThat(deletedScopeEntries).singleElement()
+            .extracting("scopes").isEqualTo(listOf(NGSILD_NULL))
     }
 
     @Test

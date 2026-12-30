@@ -6,6 +6,7 @@ import com.egm.stellio.search.temporal.util.TemporalRepresentation
 import com.egm.stellio.shared.model.JSONLD_LIST_KW
 import com.egm.stellio.shared.model.JSONLD_TYPE_KW
 import com.egm.stellio.shared.model.JSONLD_VALUE_KW
+import com.egm.stellio.shared.model.NGSILD_NULL
 import com.egm.stellio.shared.model.NGSILD_PREFIX
 import com.egm.stellio.shared.model.NGSILD_PROPERTY_TYPE
 import com.egm.stellio.shared.model.NGSILD_PROPERTY_VALUE
@@ -70,7 +71,9 @@ object TemporalScopeBuilder {
                 buildExpandedTemporalValue(scopeHistory) { scopeInstanceResult ->
                     scopeInstanceResult as SimplifiedScopeInstanceResult
                     listOf(
-                        mapOf(
+                        if (scopeInstanceResult.scopes == listOf(NGSILD_NULL))
+                            mapOf(JSONLD_VALUE_KW to NGSILD_NULL)
+                        else mapOf(
                             JSONLD_LIST_KW to scopeInstanceResult.scopes.map { mapOf(JSONLD_VALUE_KW to it) }
                         ),
                         mapOf(JSONLD_VALUE_KW to scopeInstanceResult.time)

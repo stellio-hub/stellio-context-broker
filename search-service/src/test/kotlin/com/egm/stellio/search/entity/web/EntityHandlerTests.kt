@@ -48,6 +48,7 @@ import com.egm.stellio.shared.util.APIC_HEADER_LINK
 import com.egm.stellio.shared.util.AQUAC_HEADER_LINK
 import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.BEEHIVE_TERM
+import com.egm.stellio.shared.util.ErrorMessages.DataRepresentation.GEOMETRY_PROPERTY_WITHOUT_GEOJSON_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Entity.attributeNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityOrAttrsNotFoundMessage
@@ -512,6 +513,23 @@ class EntityHandlerTests {
         } answers {
             (listOf(compactedEntity.captured) to emptyList<NGSILDWarning>()).right()
         }
+    }
+
+    @Test
+    fun `get entity by id should return 400 if geometryProperty is given without the GeoJSON Accept header`() {
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities/$beehiveId?geometryProperty=location")
+            .accept(JSON_LD_MEDIA_TYPE)
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().json(
+                """
+                {
+                    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
+                    "title": "$GEOMETRY_PROPERTY_WITHOUT_GEOJSON_MESSAGE"
+                }
+                """.trimIndent()
+            )
     }
 
     @Test
@@ -1479,6 +1497,23 @@ class EntityHandlerTests {
                 {
                     "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
                     "title": "Offset must be greater than zero and limit must be strictly greater than zero"
+                }
+                """.trimIndent()
+            )
+    }
+
+    @Test
+    fun `get entities should return 400 if geometryProperty is given without the GeoJSON Accept header`() {
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities/?type=Beehive&geometryProperty=location")
+            .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().json(
+                """
+                {
+                    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
+                    "title": "$GEOMETRY_PROPERTY_WITHOUT_GEOJSON_MESSAGE"
                 }
                 """.trimIndent()
             )

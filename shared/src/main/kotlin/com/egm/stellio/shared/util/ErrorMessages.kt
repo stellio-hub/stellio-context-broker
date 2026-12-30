@@ -165,6 +165,8 @@ object ErrorMessages {
             "JSON-LD object contains a scope with invalid characters (4.18): $name"
         const val NULL_VALUE_IN_CONTENT_MESSAGE = "JSON-LD object contains a member with a null value (5.5.4)"
         const val NULL_VALUE_NOT_ALLOWED_MESSAGE = "A null value is not allowed in this operation"
+        const val GEOMETRY_PROPERTY_WITHOUT_GEOJSON_MESSAGE =
+            "The geometryProperty parameter can only be used with the application/geo+json Accept header"
     }
 
     object DbQuery {

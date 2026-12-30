@@ -266,7 +266,8 @@ fun List<MediaType>.getApplicable(): Either<APIException, MediaType> {
     return if (mediaType.includes(MediaType.APPLICATION_JSON))
         MediaType.APPLICATION_JSON.right()
     else
-        mediaType.right()
+        // parameters (e.g. q) are not part of the media type served, and they would break equality comparisons
+        MediaType(mediaType.type, mediaType.subtype).right()
 }
 
 fun acceptToMediaType(accept: String): MediaType =

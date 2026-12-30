@@ -228,6 +228,9 @@ fun Any.getListRelationshipObjects(name: String): Either<BadRequestDataException
     }
 }
 
+fun ExpandedAttributeInstance.getAttributeType(): AttributeTypeTerms? =
+    (this[JSONLD_TYPE_KW]?.firstOrNull() as? String)?.let { AttributeTypeTerms.forExpandedType(it) }
+
 fun ExpandedAttributeInstance.getDatasetId(): URI? =
     (this[NGSILD_DATASET_ID_IRI]?.get(0) as? Map<String, String>)?.get(JSONLD_ID_KW)?.toUri()
 

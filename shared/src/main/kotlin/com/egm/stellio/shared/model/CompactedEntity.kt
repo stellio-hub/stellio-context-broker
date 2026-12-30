@@ -4,14 +4,14 @@ import arrow.core.Either
 import arrow.core.left
 import arrow.core.mapValuesNotNull
 import arrow.core.right
-import com.egm.stellio.shared.model.AttributeCompactedType.GEOPROPERTY
-import com.egm.stellio.shared.model.AttributeCompactedType.JSONPROPERTY
-import com.egm.stellio.shared.model.AttributeCompactedType.LANGUAGEPROPERTY
-import com.egm.stellio.shared.model.AttributeCompactedType.LISTPROPERTY
-import com.egm.stellio.shared.model.AttributeCompactedType.LISTRELATIONSHIP
-import com.egm.stellio.shared.model.AttributeCompactedType.PROPERTY
-import com.egm.stellio.shared.model.AttributeCompactedType.RELATIONSHIP
-import com.egm.stellio.shared.model.AttributeCompactedType.VOCABPROPERTY
+import com.egm.stellio.shared.model.AttributeTypeTerms.GEOPROPERTY
+import com.egm.stellio.shared.model.AttributeTypeTerms.JSONPROPERTY
+import com.egm.stellio.shared.model.AttributeTypeTerms.LANGUAGEPROPERTY
+import com.egm.stellio.shared.model.AttributeTypeTerms.LISTPROPERTY
+import com.egm.stellio.shared.model.AttributeTypeTerms.LISTRELATIONSHIP
+import com.egm.stellio.shared.model.AttributeTypeTerms.PROPERTY
+import com.egm.stellio.shared.model.AttributeTypeTerms.RELATIONSHIP
+import com.egm.stellio.shared.model.AttributeTypeTerms.VOCABPROPERTY
 import com.egm.stellio.shared.queryparameter.QueryParameter
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.NO_ENTITY_MEMBER_AFTER_PROJECTION_MESSAGE
 import com.egm.stellio.shared.util.FEATURES_PROPERTY_TERM
@@ -199,8 +199,8 @@ private fun simplifyMultiInstanceAttribute(
 }
 
 private fun simplifyAttribute(value: Map<String, Any>): Any {
-    val attributeCompactedType = AttributeCompactedType.forKey(value[NGSILD_TYPE_TERM] as String)!!
-    return when (attributeCompactedType) {
+    val attributeTypeTerms = AttributeTypeTerms.forTypeTerm(value[NGSILD_TYPE_TERM] as String)!!
+    return when (attributeTypeTerms) {
         PROPERTY, GEOPROPERTY -> value.getOrDefault(NGSILD_VALUE_TERM, value)
         RELATIONSHIP -> {
             when (val linkedEntity = value[NGSILD_ENTITY_TERM]) {
@@ -243,11 +243,11 @@ private fun conciseAttribute(value: Map<String, Any>, isMultiInstanceAttribute: 
             }
         }.let {
             when (value[NGSILD_TYPE_TERM] as String) {
-                PROPERTY.key, GEOPROPERTY.key ->
+                PROPERTY.typeTerm, GEOPROPERTY.typeTerm ->
                     if (it.keys == setOf(NGSILD_VALUE_TERM) && !isMultiInstanceAttribute)
                         it[NGSILD_VALUE_TERM]!!
                     else it
-                LISTRELATIONSHIP.key ->
+                LISTRELATIONSHIP.typeTerm ->
                     it.mapValues { (key, value) ->
                         if (key == NGSILD_LISTRELATIONSHIP_OBJECT_LIST_TERM && value is List<*>)
                             value.map { (it as? Map<*, *>)?.get(NGSILD_OBJECT_TERM) ?: it }
@@ -270,8 +270,8 @@ private fun CompactedAttributeInstance.getListRelationshipObjectIds(): List<Stri
         ?: emptyList()
 
 fun CompactedAttributeInstance.getTypeAndValue(): Pair<String, Any?> {
-    val attributeCompactedType = AttributeCompactedType.forKey(this[NGSILD_TYPE_TERM] as String)!!
-    return when (attributeCompactedType) {
+    val attributeTypeTerms = AttributeTypeTerms.forTypeTerm(this[NGSILD_TYPE_TERM] as String)!!
+    return when (attributeTypeTerms) {
         PROPERTY -> Pair(NGSILD_PROPERTY_TERM, this[NGSILD_VALUE_TERM])
         GEOPROPERTY -> Pair(NGSILD_GEOPROPERTY_TERM, this[NGSILD_VALUE_TERM])
         RELATIONSHIP -> Pair(NGSILD_RELATIONSHIP_TERM, this[NGSILD_OBJECT_TERM])
@@ -304,11 +304,11 @@ private fun filterMultiInstanceLanguageProperty(
 
 private fun filterLanguageProperty(value: Map<String, Any>, transformationParameters: Map<String, String>?): Any {
     val languageFilter = transformationParameters?.get(QueryParameter.LANG.key)!!
-    val attributeCompactedType = value[NGSILD_TYPE_TERM]?.let {
-        AttributeCompactedType.forKey(value[NGSILD_TYPE_TERM] as String)
+    val attributeTypeTerms = value[NGSILD_TYPE_TERM]?.let {
+        AttributeTypeTerms.forTypeTerm(value[NGSILD_TYPE_TERM] as String)
     }
 
-    return if (attributeCompactedType == LANGUAGEPROPERTY) {
+    return if (attributeTypeTerms == LANGUAGEPROPERTY) {
         val localeRanges = Locale.LanguageRange.parse(languageFilter)
         val propertyLocales = (value[NGSILD_LANGUAGEMAP_TERM] as Map<String, Any>).keys.sorted()
         val bestLocaleMatch = Locale.filterTags(localeRanges, propertyLocales)
@@ -448,19 +448,22 @@ fun List<CompactedEntity>.toFinalRepresentation(
         } else it
     }
 
-enum class AttributeCompactedType(val key: String) {
-    PROPERTY(NGSILD_PROPERTY_TERM),
-    RELATIONSHIP(NGSILD_RELATIONSHIP_TERM),
-    GEOPROPERTY(NGSILD_GEOPROPERTY_TERM),
-    JSONPROPERTY(NGSILD_JSONPROPERTY_TERM),
-    LANGUAGEPROPERTY(NGSILD_LANGUAGEPROPERTY_TERM),
-    VOCABPROPERTY(NGSILD_VOCABPROPERTY_TERM),
-    LISTPROPERTY(NGSILD_LISTPROPERTY_TERM),
-    LISTRELATIONSHIP(NGSILD_LISTRELATIONSHIP_TERM);
+enum class AttributeTypeTerms(val typeTerm: String, val valueTerm: String) {
+    PROPERTY(NGSILD_PROPERTY_TERM, NGSILD_VALUE_TERM),
+    RELATIONSHIP(NGSILD_RELATIONSHIP_TERM, NGSILD_OBJECT_TERM),
+    GEOPROPERTY(NGSILD_GEOPROPERTY_TERM, NGSILD_VALUE_TERM),
+    JSONPROPERTY(NGSILD_JSONPROPERTY_TERM, NGSILD_JSON_TERM),
+    LANGUAGEPROPERTY(NGSILD_LANGUAGEPROPERTY_TERM, NGSILD_LANGUAGEMAP_TERM),
+    VOCABPROPERTY(NGSILD_VOCABPROPERTY_TERM, NGSILD_VOCAB_TERM),
+    LISTPROPERTY(NGSILD_LISTPROPERTY_TERM, NGSILD_LISTPROPERTY_VALUE_LIST_TERM),
+    LISTRELATIONSHIP(NGSILD_LISTRELATIONSHIP_TERM, NGSILD_LISTRELATIONSHIP_OBJECT_LIST_TERM);
 
     companion object {
-        fun forKey(key: String): AttributeCompactedType? =
-            entries.find { it.key == key }
+        fun forTypeTerm(typeTerm: String): AttributeTypeTerms? =
+            entries.find { it.typeTerm == typeTerm }
+
+        fun forExpandedType(expandedType: String): AttributeTypeTerms? =
+            entries.find { NGSILD_PREFIX + it.typeTerm == expandedType }
     }
 }
 

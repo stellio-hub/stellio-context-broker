@@ -101,6 +101,7 @@ import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.reactive.server.WebTestClient
 import tools.jackson.module.kotlin.readValue
 import java.lang.reflect.UndeclaredThrowableException
+import java.net.URI
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -2313,6 +2314,62 @@ class EntityHandlerTests {
                 eq(ZonedDateTime.parse("2019-12-04T12:00:00.00Z"))
             )
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = ["format=simplified", "format=keyValues", "options=keyValues", "options=simplified", "lang=nl"]
+    )
+    fun `merge entity should read the existing entity if the fragment is simplified or if a lang is given`(
+        queryString: String
+    ) {
+        val entityId = "urn:ngsi-ld:DeadFishes:019BN".toUri()
+        coEvery {
+            entityQueryService.retrieve(any<URI>(), any())
+        } returns ResourceNotFoundException(entityNotFoundMessage(entityId.toString())).left()
+        coEvery {
+            entityService.mergeEntity(any(), any(), any())
+        } returns UpdateResult(updated = listOf(fishNumberAttribute), notUpdated = emptyList()).right()
+
+        webClient.patch()
+            .uri("/ngsi-ld/v1/entities/$entityId?$queryString")
+            .header(HttpHeaders.LINK, AQUAC_HEADER_LINK)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{ "fishNumber": 500 }""")
+            .exchange()
+            .expectStatus().isNoContent
+
+        coVerify { entityQueryService.retrieve(eq(entityId), any()) }
+    }
+
+    @Test
+    fun `merge entity should not read the existing entity if format takes precedence over a simplified options`() {
+        coEvery {
+            entityService.mergeEntity(any(), any(), any())
+        } returns UpdateResult(updated = listOf(fishNumberAttribute), notUpdated = emptyList()).right()
+
+        webClient.patch()
+            .uri("/ngsi-ld/v1/entities/urn:ngsi-ld:DeadFishes:019BN?format=normalized&options=keyValues")
+            .header(HttpHeaders.LINK, AQUAC_HEADER_LINK)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{ "fishNumber": 500 }""")
+            .exchange()
+            .expectStatus().isNoContent
+
+        coVerify(exactly = 0) { entityQueryService.retrieve(any<URI>(), any()) }
+    }
+
+    @Test
+    fun `merge entity should return a 400 if the format is not valid`() {
+        webClient.patch()
+            .uri("/ngsi-ld/v1/entities/urn:ngsi-ld:DeadFishes:019BN?format=invalid")
+            .header(HttpHeaders.LINK, AQUAC_HEADER_LINK)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("""{ "fishNumber": 500 }""")
+            .exchange()
+            .expectStatus().isBadRequest
+
+        coVerify(exactly = 0) { entityService.mergeEntity(any(), any(), any()) }
     }
 
     @Test

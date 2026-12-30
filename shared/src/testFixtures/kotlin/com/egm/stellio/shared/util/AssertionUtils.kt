@@ -2,6 +2,7 @@ package com.egm.stellio.shared.util
 
 import arrow.core.Either
 import com.egm.stellio.shared.model.APIException
+import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
@@ -32,6 +33,17 @@ fun assertJsonPayloadsAreEqual(expectation: String, actual: String, ignoredKeys:
 
     assertEquals(mapper.readTree(filteredExpectation), mapper.readTree(filteredActual))
 }
+
+/**
+ * Entities are embedded as strings in the events, parse them as the order of their members is not guaranteed.
+ */
+fun assertEventsAreEqual(expectation: String, actual: String) =
+    assertEquals(parseEvent(expectation), parseEvent(actual))
+
+private fun parseEvent(event: String): Map<String, Any?> =
+    event.deserializeAsMap().mapValues { (_, value: Any?) ->
+        if (value is String && value.startsWith("{")) value.deserializeAsMap() else value
+    }
 
 fun <T> Either<APIException, T>.shouldSucceedWith(assertions: (T) -> Unit) =
     fold({

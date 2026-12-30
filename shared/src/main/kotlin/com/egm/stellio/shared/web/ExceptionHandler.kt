@@ -1,6 +1,6 @@
 package com.egm.stellio.shared.web
 
-import com.apicatalog.jsonld.JsonLdError
+import com.apicatalog.jsonld.JsonLdException
 import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.InternalErrorException
 import com.egm.stellio.shared.model.InvalidRequestException
@@ -33,8 +33,8 @@ class ExceptionHandler {
     fun transformErrorResponse(throwable: Throwable): ResponseEntity<ProblemDetail> =
         when (val cause = throwable.cause ?: throwable) {
             is APIException -> cause.toErrorResponse()
-            is JsonLdError ->
-                JsonLdErrorApiResponse(cause.code.toString(), cause.message.orEmpty()).toErrorResponse()
+            is JsonLdException ->
+                JsonLdErrorApiResponse(cause.code().toString(), cause.message.orEmpty()).toErrorResponse()
             is JacksonException, is CodecException ->
                 JsonParseApiException(cause.message ?: JSON_PARSING_ERROR_MESSAGE).toErrorResponse()
             is UnsupportedMediaTypeStatusException ->

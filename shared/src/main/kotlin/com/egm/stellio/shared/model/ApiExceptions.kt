@@ -1,7 +1,8 @@
 package com.egm.stellio.shared.model
 
-import com.apicatalog.jsonld.JsonLdError
-import com.apicatalog.jsonld.JsonLdErrorCode
+import com.apicatalog.jsonld.JsonLdException
+import com.apicatalog.jsonld.JsonLdException.ErrorCode
+import com.apicatalog.jsonld.loader.LoaderException
 import com.egm.stellio.shared.util.ErrorMessages.Csr.CONTEXT_SOURCE_BADLY_FORMED_ERROR_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Csr.CONTEXT_SOURCE_DEFAULT_ERROR_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.JsonLd.UNABLE_TO_LOAD_REMOTE_CONTEXT_MESSAGE
@@ -251,9 +252,14 @@ data class UnprocessableEntityException(
 fun Throwable.toAPIException(specificMessage: String? = null): APIException =
     when (this) {
         is APIException -> this
-        is JsonLdError ->
-            if (this.code == JsonLdErrorCode.LOADING_REMOTE_CONTEXT_FAILED ||
-                this.code == JsonLdErrorCode.LOADING_DOCUMENT_FAILED
+        is LoaderException ->
+            LdContextNotAvailableException(
+                specificMessage ?: UNABLE_TO_LOAD_REMOTE_CONTEXT_MESSAGE,
+                "Caused by: $this"
+            )
+        is JsonLdException ->
+            if (this.code() == ErrorCode.LOADING_REMOTE_CONTEXT_FAILED ||
+                this.code() == ErrorCode.LOADING_DOCUMENT_FAILED
             )
                 LdContextNotAvailableException(
                     specificMessage ?: UNABLE_TO_LOAD_REMOTE_CONTEXT_MESSAGE,

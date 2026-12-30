@@ -2503,7 +2503,7 @@ class EntityHandlerTests {
                 {
                     "type": "https://uri.etsi.org/ngsi-ld/errors/LdContextNotAvailable",
                     "title": "Remote context could not be loaded",
-                    "detail": "Caused by: JsonLdError[code=There was a problem encountered loading a remote context [code=LOADING_REMOTE_CONTEXT_FAILED]., message=There was a problem encountered loading a remote context [https://easyglobalmarket.com/contexts/diat.jsonld]]"
+                    "detail": "Caused by: JsonLdException[LOADING_REMOTE_CONTEXT_FAILED, message=There was a problem encountered loading a remote context [https://easyglobalmarket.com/contexts/diat.jsonld]]"
                 }
                 """.trimIndent()
             )

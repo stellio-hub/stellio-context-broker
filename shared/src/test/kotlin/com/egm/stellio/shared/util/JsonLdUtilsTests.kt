@@ -2,6 +2,7 @@ package com.egm.stellio.shared.util
 
 import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.ExpandedAttributeInstance
+import com.egm.stellio.shared.model.ExpandedAttributes
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.JSONLD_CONTEXT_KW
 import com.egm.stellio.shared.model.JSONLD_JSON_KW
@@ -119,12 +120,35 @@ class JsonLdUtilsTests {
                 exception.message
             )
             assertEquals(
-                "Caused by: JsonLdError[code=There was a problem encountered " +
-                    "loading a remote context [code=LOADING_REMOTE_CONTEXT_FAILED]., " +
+                "Caused by: JsonLdException[LOADING_REMOTE_CONTEXT_FAILED, " +
                     "message=Context URI is not absolute [unknownContext].]",
                 exception.detail
             )
         }
+
+    @Test
+    fun `expandJsonLdFragment should throw a LdContextNotAvailable exception when the context is not an HTTP URL`() =
+        runTest {
+            assertThrows<LdContextNotAvailableException> {
+                expandJsonLdFragment(mapOf("id" to "urn:ngsi-ld:Device:01234"), listOf("ftp://stellio.test/context"))
+            }
+        }
+
+    @Test
+    fun `it should expand and compact values which are not of a JSON type`() = runTest {
+        val dateTime = ngsiLdDateTime()
+        val attribute = mapOf(
+            "rel" to mapOf("type" to "Relationship", "object" to "urn:a:1".toUri(), "observedAt" to dateTime)
+        )
+        val serializedAttribute = serializeObject(attribute).deserializeAsMap()
+
+        val expandedAttribute = expandJsonLdFragment(attribute, APIC_COMPOUND_CONTEXTS)
+        assertEquals(expandJsonLdFragment(serializedAttribute, APIC_COMPOUND_CONTEXTS), expandedAttribute)
+        assertEquals(
+            serializedAttribute,
+            compactAttribute(expandedAttribute as ExpandedAttributes, APIC_COMPOUND_CONTEXTS)
+        )
+    }
 
     @Test
     fun `expandJsonLdFragment should throw a BadRequestData exception when the expanded fragment is empty`() = runTest {
@@ -641,6 +665,18 @@ class JsonLdUtilsTests {
                 it.message
             )
         }
+    }
+
+    @Test
+    fun `it should limit the number of cached active contexts`() = runTest {
+        val capacity = JsonLdProcessor.ACTIVE_CONTEXT_CACHE_CAPACITY
+        repeat(capacity) {
+            val contexts = List(it / 2 + 1) { NGSILD_TEST_CORE_CONTEXT }
+            expandJsonLdTerm("incoming", if (it % 2 == 0) contexts else listOf(APIC_CONTEXT) + contexts)
+        }
+        expandJsonLdTerm("incoming", APIC_COMPOUND_CONTEXTS)
+
+        assertThat(JsonLdProcessor.activeContextCache).hasSizeBetween(1, capacity)
     }
 
     @Test

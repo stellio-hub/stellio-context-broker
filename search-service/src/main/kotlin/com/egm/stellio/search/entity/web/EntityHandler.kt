@@ -415,7 +415,7 @@ class EntityHandler(
                 QP.GEOREL, QP.GEOMETRY, QP.COORDINATES, QP.GEOPROPERTY, QP.GEOMETRY_PROPERTY,
                 QP.KEEP, QP.DROP, QP.LOCAL
             ],
-            notImplemented = [QP.VIA]
+            notImplemented = [QP.CSF, QP.VIA]
         )
         @RequestParam queryParams: MultiValueMap<String, String>
     ): ResponseEntity<*> = either {

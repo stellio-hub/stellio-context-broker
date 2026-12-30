@@ -200,14 +200,10 @@ docker compose up -d
 - Authenticate to the administration console using the keycloak admin credentials defined in the docker compose configuration
 - Follow instructions on how to [create a new realm in Keycloak](https://www.keycloak.org/docs/latest/server_admin/index.html#proc-creating-a-realm_server_administration_guide)
 
-#### Create the builtin roles
+#### Create the administrator role
 
-Stellio natively interprets two specific Realm roles that must first be created in Keycloak (see [procedure to create a realm role](https://www.keycloak.org/docs/latest/server_admin/index.html#proc-creating-realm-roles_server_administration_guide)):
-
-- `stellio-creator`: it gives a user the right to create entities in the context broker
-- `stellio-admin`: it gives a user the administrator rights in the context broker
-
-![](images/keycloak_roles_configuration.png)
+Create the `stellio-admin` realm role in Keycloak for the subjects that administer the context broker.
+Use Stellio permissions to grant entity access to other subjects. [Keycloak realm role guide](https://www.keycloak.org/docs/latest/server_admin/index.html#proc-creating-realm-roles_server_administration_guide)
 
 #### Configure Keycloak event listener
 
@@ -241,7 +237,7 @@ To validate the configuration is fully working, you can create a client in Keycl
     - Enable client authentication
     - Select the "Service accounts roles" authentication flow
     - Do not set any redirect URIs
-- In the "Service account roles" tab, assign the `stellio-creator` realm role
+- In the "Service account roles" tab, assign the `stellio-admin` realm role
 - In the "Credentials" tab, copy the client secret (you will need it to get an access token below)
 
 Then in a terminal:
@@ -272,7 +268,7 @@ While creating and configuring users, groups and clients in Keycloak, the follow
   "tenantName": "urn:ngsi-ld:tenant:default",
   "entityId":"urn:ngsi-ld:User:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
   "entityTypes":["User"],
-  "operationPayload":"{\"id\":\"urn:ngsi-ld:User:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"type\":\"User\",\"username\":{\"type\":\"Property\",\"value\":\"user@mail.com\"},\"roles\":{\"type\":\"Property\",\"value\":\"stellio-creator\"}}",
+  "operationPayload":"{\"id\":\"urn:ngsi-ld:User:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"type\":\"User\",\"username\":{\"type\":\"Property\",\"value\":\"user@mail.com\"}}",
   "contexts":["https://easy-global-market.github.io/ngsild-api-data-models/authorization/jsonld-contexts/authorization.jsonld","https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.7.jsonld"]
 }
 ```
@@ -314,7 +310,7 @@ An array of realm roles is sent, it is empty if the subject has no longer a real
   "entityId":"urn:ngsi-ld:Client:ffffffff-gggg-hhhh-iiii-jjjjjjjjjjjj",
   "entityTypes":["Client"],
   "attributeName":"roles",
-  "operationPayload":"{\"type\":\"Property\",\"value\":[\"stellio-creator\"]}",
+  "operationPayload":"{\"type\":\"Property\",\"value\":[\"stellio-admin\"]}",
   "updatedEntity":"",
   "contexts":["https://easy-global-market.github.io/ngsild-api-data-models/authorization/jsonld-contexts/authorization.jsonld","https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.7.jsonld"]
 }

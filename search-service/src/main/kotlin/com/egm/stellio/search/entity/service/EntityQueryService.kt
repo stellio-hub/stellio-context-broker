@@ -296,25 +296,6 @@ class EntityQueryService(
             }
     }
 
-    /**
-     * Used for checks before creating a (temporal) entity. Allows to know if the entity does not exist,
-     * or, if it exists, whether it is currently deleted (in which case, it may be possible to create it again
-     * if authorized)
-     */
-    suspend fun isMarkedAsDeleted(entityId: URI): Either<APIException, Boolean> {
-        val selectQuery =
-            """
-            select entity_id, deleted_at
-            from entity_payload 
-            where entity_id = :entity_id
-            """.trimIndent()
-
-        return databaseClient
-            .sql(selectQuery)
-            .bind("entity_id", entityId)
-            .oneToResult { it["deleted_at"] != null }
-    }
-
     suspend fun filterExistingEntitiesAsIds(entitiesIds: List<URI>): List<URI> {
         if (entitiesIds.isEmpty()) {
             return emptyList()

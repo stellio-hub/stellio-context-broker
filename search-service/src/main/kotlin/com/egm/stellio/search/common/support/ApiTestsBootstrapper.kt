@@ -98,7 +98,7 @@ class ApiTestsBootstrapper(
     fun userSubject(
         subjectId: String,
         username: String,
-        globalRoles: List<GlobalRole> = listOf(GlobalRole.STELLIO_CREATOR),
+        globalRoles: List<GlobalRole>? = null,
         groupMembership: String? = null
     ): SubjectReferential =
         SubjectReferential(

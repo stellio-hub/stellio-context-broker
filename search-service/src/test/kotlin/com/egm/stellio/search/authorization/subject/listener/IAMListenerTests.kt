@@ -136,7 +136,7 @@ class IAMListenerTests {
     }
 
     @Test
-    fun `dispatchIamMessage should handle a create event for a subject with a default role`() = runTest {
+    fun `dispatchIamMessage should ignore the obsolete creator role on subject creation`() = runTest {
         val subjectCreateEvent = loadSampleData("events/authorization/UserCreateEventDefaultRole.json")
 
         coEvery { subjectReferentialService.create(any()) } returns Unit.right()
@@ -148,7 +148,7 @@ class IAMListenerTests {
                 match {
                     it.subjectId == "6ad19fe0-fc11-4024-85f2-931c6fa6f7e0" &&
                         it.subjectType == SubjectType.USER &&
-                        it.globalRoles == listOf(GlobalRole.STELLIO_CREATOR)
+                        it.globalRoles == null
                 }
             )
         }
@@ -208,7 +208,7 @@ class IAMListenerTests {
     }
 
     @Test
-    fun `dispatchIamMessage should handle an append event adding a stellio-admin role within two roles`() = runTest {
+    fun `dispatchIamMessage should keep admin and ignore the obsolete creator role`() = runTest {
         val roleAppendEvent = loadSampleData("events/authorization/RealmRoleAppendEventTwoRoles.json")
 
         coEvery { subjectReferentialService.setGlobalRoles(any(), any()) } returns Unit.right()
@@ -220,7 +220,7 @@ class IAMListenerTests {
                 match {
                     it == "ab67edf3-238c-4f50-83f4-617c620c62eb"
                 },
-                eq(listOf(GlobalRole.STELLIO_ADMIN, GlobalRole.STELLIO_CREATOR))
+                eq(listOf(GlobalRole.STELLIO_ADMIN))
             )
         }
     }
@@ -345,7 +345,7 @@ class IAMListenerTests {
                     assignee = "6ad19fe0-fc11-4024-85f2-931c6fa6f7e0",
                     assigner = "6ad19fe0-fc11-4024-85f2-931c6fa6f7e0",
                     target = TargetAsset(entityId),
-                    action = Action.OWN
+                    action = setOf(Action.OWN)
                 )
             )
         } returns Unit.right()

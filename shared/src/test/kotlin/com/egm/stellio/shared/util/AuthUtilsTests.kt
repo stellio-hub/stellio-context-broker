@@ -35,7 +35,6 @@ class AuthUtilsTests {
     @Test
     fun `forKey should find the global role with a given key`() {
         assertEquals(Some(GlobalRole.STELLIO_ADMIN), GlobalRole.forKey("stellio-admin"))
-        assertEquals(Some(GlobalRole.STELLIO_CREATOR), GlobalRole.forKey("stellio-creator"))
     }
 
     @Test

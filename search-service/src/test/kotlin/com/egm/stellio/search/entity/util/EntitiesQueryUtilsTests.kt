@@ -26,12 +26,14 @@ import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.BEEKEEPER_IRI
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidLanguageTagInQQueryMessage
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
 import com.egm.stellio.shared.util.NGSILD_TEST_CORE_CONTEXTS
 import com.egm.stellio.shared.util.OUTGOING_IRI
 import com.egm.stellio.shared.util.shouldFail
+import com.egm.stellio.shared.util.shouldFailWith
 import com.egm.stellio.shared.util.shouldSucceed
 import com.egm.stellio.shared.util.shouldSucceedAndResult
 import com.egm.stellio.shared.util.shouldSucceedWith
@@ -731,4 +733,47 @@ class EntitiesQueryUtilsTests {
             contexts
         ).bind()
     }
+
+    @Test
+    fun `composeEntitiesQueryFromGet should parse the langProperties parameter`() = runTest {
+        val requestParams = LinkedMultiValueMap<String, String>()
+        requestParams.add("q", "street[fr]==\"Grand Place\"")
+        requestParams.add("langProperties", "street,name")
+
+        composeEntitiesQueryFromGet(buildDefaultPagination(30, 100), requestParams, APIC_COMPOUND_CONTEXTS)
+            .shouldSucceedWith { assertEquals(setOf("street", "name"), it.langProperties) }
+    }
+
+    @Test
+    fun `composeEntitiesQueryFromGet should reject a trailing path that is not a language tag in langProperties`() =
+        runTest {
+            val requestParams = LinkedMultiValueMap<String, String>()
+            requestParams.add("q", "street[city.name]==\"Berlin\"")
+            requestParams.add("langProperties", "street")
+
+            composeEntitiesQueryFromGet(buildDefaultPagination(30, 100), requestParams, APIC_COMPOUND_CONTEXTS)
+                .shouldFailWith {
+                    it is BadRequestDataException &&
+                        it.message == invalidLanguageTagInQQueryMessage("street[city.name]")
+                }
+        }
+
+    @Test
+    fun `composeEntitiesQueryFromPost should parse langProperties and reject a trailing path that is not a language tag`() =
+        runTest {
+            val query = mapOf("type" to "Query", "q" to "street[fr]==\"Grand Place\"", "langProperties" to "street")
+            composeEntitiesQueryFromPostRequest(
+                buildDefaultPagination(30, 100),
+                serializeObject(query),
+                LinkedMultiValueMap(),
+                APIC_COMPOUND_CONTEXTS
+            ).shouldSucceedWith { assertEquals(setOf("street"), it.langProperties) }
+
+            composeEntitiesQueryFromPostRequest(
+                buildDefaultPagination(30, 100),
+                serializeObject(query.plus("q" to "street[city]==\"Berlin\"")),
+                LinkedMultiValueMap(),
+                APIC_COMPOUND_CONTEXTS
+            ).shouldFailWith { it is BadRequestDataException }
+        }
 }

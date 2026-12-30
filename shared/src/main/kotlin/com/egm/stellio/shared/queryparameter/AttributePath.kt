@@ -2,6 +2,7 @@ package com.egm.stellio.shared.queryparameter
 
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.JSONLD_ID_KW
+import com.egm.stellio.shared.model.JSONLD_NONE_KW
 import com.egm.stellio.shared.model.JSONLD_VALUE_KW
 import com.egm.stellio.shared.model.NGSILD_CREATED_AT_IRI
 import com.egm.stellio.shared.model.NGSILD_DATASET_ID_IRI
@@ -21,13 +22,15 @@ import com.egm.stellio.shared.util.JsonUtils.serializeObject
 import com.egm.stellio.shared.util.escapeSingleQuotes
 import java.util.Locale
 
+private const val LANGUAGE_WILDCARD = "*"
 private val languageTagSyntax = Regex("^[A-Za-z0-9]{1,8}(-[A-Za-z0-9]{1,8})*$")
 
 data class AttributePath(
     val term: String,
     val contexts: List<String>,
     val jsonKeys: Set<String> = emptySet(),
-    val expandValues: Set<String> = emptySet()
+    val expandValues: Set<String> = emptySet(),
+    val langProperties: Set<String> = emptySet()
 ) {
     val compactMainAttr: String = term.substringBefore("[").substringBefore(".").trim()
     val isJsonKeysAttribute: Boolean = compactMainAttr in jsonKeys
@@ -39,35 +42,25 @@ data class AttributePath(
     private val targetsValueType: Boolean = mainPath.size > 1 && mainPath.last() == NGSILD_VALUE_TYPE_IRI
     val isExpandValuesAttribute: Boolean = compactMainAttr in expandValues || targetsValueType
 
+    private val isLangPropertiesAttribute: Boolean =
+        langProperties.any { JsonLdUtils.expandJsonLdTerm(it, contexts) == mainPath.last() }
+
     val languageTag: String?
     val trailingPath: List<ExpandedTerm>
+    val hasInvalidLanguageTag: Boolean
 
     init {
-        if (term.contains("[")) {
-            val bracketContent = term.substringAfter('[').substringBefore(']')
-            val rawTerms = bracketContent.split(".")
-            when {
-                isJsonKeysAttribute -> {
-                    languageTag = null
-                    trailingPath = rawTerms
-                }
-                // wildcard language (attr[*]): any language, so the target element is the attribute itself
-                rawTerms == listOf("*") -> {
-                    languageTag = null
-                    trailingPath = emptyList()
-                }
-                rawTerms.size == 1 && isValidLanguageTag(rawTerms[0]) -> {
-                    languageTag = rawTerms[0]
-                    trailingPath = emptyList()
-                }
-                else -> {
-                    languageTag = null
-                    trailingPath = rawTerms.map { JsonLdUtils.expandJsonLdTerm(it, contexts) }
-                }
-            }
-        } else {
-            languageTag = null
-            trailingPath = emptyList()
+        val bracketContent = term.substringAfter('[', "").substringBefore(']')
+        val isLanguageTag = term.contains("[") && isLangPropertiesAttribute
+        // the wildcard (attr[*]) stands for any language: no target language, the target element is the attribute
+        languageTag = bracketContent.takeIf {
+            isLanguageTag && (it == JSONLD_NONE_KW || it != LANGUAGE_WILDCARD && isValidLanguageTag(it))
+        }
+        hasInvalidLanguageTag = isLanguageTag && languageTag == null && bracketContent != LANGUAGE_WILDCARD
+        trailingPath = when {
+            !term.contains("[") || isLanguageTag -> emptyList()
+            isJsonKeysAttribute -> bracketContent.split(".")
+            else -> bracketContent.split(".").map { JsonLdUtils.expandJsonLdTerm(it, contexts) }
         }
     }
 

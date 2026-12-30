@@ -8,6 +8,7 @@
     <ID>LongMethod:CompactedEntityLinkedTests.kt$CompactedEntityLinkedTests$@Test fun `toSimplifiedAttributes should simplify relationships for inlined entities`()</ID>
     <ID>LongParameterList:ApiResponses.kt$( body: String, count: Int, resourceUrl: String, paginationQuery: PaginationQuery, requestParams: MultiValueMap&lt;String, String&gt;, mediaType: MediaType, contexts: List&lt;String&gt; )</ID>
     <ID>LongParameterList:ApiResponses.kt$( entities: Any, count: Int, resourceUrl: String, paginationQuery: PaginationQuery, requestParams: MultiValueMap&lt;String, String&gt;, mediaType: MediaType, contexts: List&lt;String&gt; )</ID>
+    <ID>LongParameterList:QueryUtils.kt$( qNode: QNode, jsonKeys: Set&lt;String&gt; = emptySet(), expandValues: Set&lt;String&gt; = emptySet(), langProperties: Set&lt;String&gt; = emptySet(), contexts: List&lt;String&gt;, target: ExpandedEntity? = null )</ID>
     <ID>MaxLineLength:QNodeSqlTranslatorTests.kt$QNodeSqlTranslatorTests$"""$."https://uri.etsi.org/ngsi-ld/default-context/active"."$NGSILD_LISTPROPERTY_VALUE_LIST"."@list"."$JSONLD_VALUE_KW""""</ID>
     <ID>NestedBlockDepth:JsonLdUtils.kt$JsonLdUtils$fun expandJsonLdTerm(term: String, contexts: List&lt;String&gt;): String</ID>
     <ID>TooManyFunctions:ErrorMessages.kt$ErrorMessages$Entity</ID>

@@ -2,6 +2,7 @@ package com.egm.stellio.shared.queryparameter
 
 import com.egm.stellio.shared.model.JSONLD_ID_KW
 import com.egm.stellio.shared.model.JSONLD_VALUE_KW
+import com.egm.stellio.shared.model.NGSILD_DEFAULT_VOCAB
 import com.egm.stellio.shared.model.NGSILD_JSONPROPERTY_JSON
 import com.egm.stellio.shared.model.NGSILD_LANGUAGEPROPERTY_LANGUAGEMAP
 import com.egm.stellio.shared.model.NGSILD_LISTPROPERTY_VALUE_LIST
@@ -27,10 +28,11 @@ class QNodeSqlTranslatorTests {
     private fun buildSql(
         raw: String,
         jsonKeys: Set<String> = emptySet(),
-        expandValues: Set<String> = emptySet()
+        expandValues: Set<String> = emptySet(),
+        langProperties: Set<String> = emptySet()
     ): String {
         val node = parseQQuery(raw).getOrNull()!!
-        return node.toSqlJsonPath(jsonKeys, expandValues, APIC_COMPOUND_CONTEXTS)
+        return node.toSqlJsonPath(jsonKeys, expandValues, langProperties, APIC_COMPOUND_CONTEXTS)
     }
 
     // jsonpath parameter placeholders — must not be interpolated by Kotlin
@@ -242,7 +244,7 @@ class QNodeSqlTranslatorTests {
         val guard = existsWhere(incomingLangFilterPath, """@."@language" == $langPh""", """{"lang": "en"}""")
         assertEquals(
             "($guard) AND NOT ($eqSql)".removeNoise(),
-            buildSql("""$INCOMING_TERM[en]!="hello"""").removeNoise()
+            buildSql("""$INCOMING_TERM[en]!="hello"""", langProperties = setOf(INCOMING_TERM)).removeNoise()
         )
     }
 
@@ -254,7 +256,27 @@ class QNodeSqlTranslatorTests {
                 """@."@language" == $langPh && @."@value" == $valuePh""",
                 """{"lang": "en", "value": "hello"}"""
             ).removeNoise(),
-            buildSql("""$INCOMING_TERM[en]=="hello"""").removeNoise()
+            buildSql("""$INCOMING_TERM[en]=="hello"""", langProperties = setOf(INCOMING_TERM)).removeNoise()
+        )
+    }
+
+    @Test
+    fun `toSqlJsonPath should escape single quotes in the value of a language tag comparison`() {
+        listOf("==", "!=").forEach { operator ->
+            val sql = buildSql("""$INCOMING_TERM[en]$operator"l'eau"""", langProperties = setOf(INCOMING_TERM))
+            assertTrue(sql.contains("""'{"lang": "en", "value": "l''eau"}'"""), sql)
+        }
+    }
+
+    @Test
+    fun `toSqlJsonPath should match the value without a language for the @none language tag`() {
+        assertEquals(
+            existsWhere(
+                incomingLangFilterPath,
+                """!exists(@."@language") && @."@value" == $valuePh""",
+                """{"lang": "@none", "value": "hello"}"""
+            ).removeNoise(),
+            buildSql("""$INCOMING_TERM[@none]=="hello"""", langProperties = setOf(INCOMING_TERM)).removeNoise()
         )
     }
 
@@ -337,11 +359,22 @@ class QNodeSqlTranslatorTests {
     @Test
     fun `toSqlJsonPath should generate NOT like_regex for NOT_LIKE_REGEX operator`() {
         val expected = """
-            NOT ((${exists("""$incomingPropertyPath ? (@ like_regex "test.*")""")} OR
+            NOT (${exists("""$incomingPropertyPath ? (@ like_regex "test.*")""")} OR
                 ${exists("""$incomingLangMapPath ? (@ like_regex "test.*")""")} OR
-                ${exists("""$incomingListPropertyPath ? (@ like_regex "test.*")""")}))
+                ${exists("""$incomingListPropertyPath ? (@ like_regex "test.*")""")})
         """
         assertEquals(expected.removeNoise(), buildSql("""$INCOMING_TERM!~="test.*"""").removeNoise())
+    }
+
+    @Test
+    fun `toSqlJsonPath should only match the Property value when the attribute has a trailing path`() {
+        val incomingValuePath = """$."$INCOMING_IRI"."$NGSILD_PROPERTY_VALUE""""
+        val regex = """(@ like_regex "test.*")"""
+        val path = """$incomingValuePath."${NGSILD_DEFAULT_VOCAB}en".**{0 to 1}."$JSONLD_VALUE_KW" ? $regex"""
+        assertEquals(
+            "(${exists(path)})".removeNoise(),
+            buildSql("""$INCOMING_TERM[en]~="test.*"""").removeNoise()
+        )
     }
 
     @Test

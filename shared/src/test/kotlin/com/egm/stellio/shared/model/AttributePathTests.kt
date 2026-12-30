@@ -4,6 +4,7 @@ import com.egm.stellio.shared.queryparameter.AttributePath
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.INCOMING_TERM
+import com.egm.stellio.shared.util.JsonLdUtils
 import com.egm.stellio.shared.util.NAME_IRI
 import com.egm.stellio.shared.util.NAME_TERM
 import com.egm.stellio.shared.util.TEMPERATURE_IRI
@@ -100,17 +101,60 @@ class AttributePathTests {
 
     @Test
     fun `AttributePath should parse language tag from bracket notation`() = runTest {
-        val attrPath = AttributePath("$INCOMING_TERM[en]", APIC_COMPOUND_CONTEXTS)
+        val attrPath = langAttributePath("$INCOMING_TERM[en]")
         assertEquals("en", attrPath.languageTag)
         assertEquals(listOf(INCOMING_IRI), attrPath.mainPath)
         assertTrue(attrPath.trailingPath.isEmpty())
         assertFalse(attrPath.isJsonKeysAttribute)
+        assertFalse(attrPath.hasInvalidLanguageTag)
     }
+
+    @Test
+    fun `AttributePath should parse a language tag when the attribute is named by its URI in langProperties`() =
+        runTest {
+            val attrPath = langAttributePath("$INCOMING_TERM[en]", setOf(INCOMING_IRI))
+            assertEquals("en", attrPath.languageTag)
+        }
+
+    @Test
+    fun `AttributePath should read the trailing path as JSON member names when not named in langProperties`() =
+        runTest {
+            val attrPath = AttributePath("$INCOMING_TERM[en]", APIC_COMPOUND_CONTEXTS)
+            assertNull(attrPath.languageTag)
+            assertFalse(attrPath.hasInvalidLanguageTag)
+            assertEquals(listOf(JsonLdUtils.expandJsonLdTerm("en", APIC_COMPOUND_CONTEXTS)), attrPath.trailingPath)
+        }
+
+    @Test
+    fun `AttributePath should parse the @none and wildcard language tags of an attribute named in langProperties`() =
+        runTest {
+            val nonePath = langAttributePath("$INCOMING_TERM[@none]")
+            assertEquals("@none", nonePath.languageTag)
+            assertTrue(nonePath.trailingPath.isEmpty())
+
+            val wildcardPath = langAttributePath("$INCOMING_TERM[*]")
+            assertNull(wildcardPath.languageTag)
+            assertTrue(wildcardPath.trailingPath.isEmpty())
+            assertFalse(wildcardPath.hasInvalidLanguageTag)
+        }
+
+    @Test
+    fun `AttributePath should flag a trailing path that is not a language tag when named in langProperties`() =
+        runTest {
+            listOf("$TEMPERATURE_TERM.$NAME_TERM", "en'x", "notalanguage").forEach { trailingPath ->
+                val attrPath = langAttributePath("$INCOMING_TERM[$trailingPath]")
+                assertTrue(attrPath.hasInvalidLanguageTag, trailingPath)
+                assertNull(attrPath.languageTag)
+            }
+        }
 
     @Test
     fun `AttributePath should parse legacy language tags from bracket notation`() = runTest {
         listOf("i-klingon", "zh-min-nan", "en-GB-oed").forEach { tag ->
-            assertEquals(tag, AttributePath("$INCOMING_TERM[$tag]", APIC_COMPOUND_CONTEXTS).languageTag)
+            assertEquals(
+                tag,
+                langAttributePath("$INCOMING_TERM[$tag]").languageTag
+            )
         }
     }
 
@@ -296,4 +340,7 @@ class AttributePathTests {
             attrPath.buildJsonBJsonPropertyPath()
         )
     }
+
+    private fun langAttributePath(term: String, langProperties: Set<String> = setOf(INCOMING_TERM)) =
+        AttributePath(term, APIC_COMPOUND_CONTEXTS, langProperties = langProperties)
 }

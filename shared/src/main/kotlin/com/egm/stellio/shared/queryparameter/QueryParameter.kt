@@ -15,6 +15,7 @@ enum class QueryParameter(
     SCOPEQ("scopeQ"),
     GEOMETRY_PROPERTY("geometryProperty"),
     LANG("lang"),
+    LANG_PROPERTIES("langProperties"),
     DATASET_ID("datasetId"),
     CONTAINED_BY("containedBy"),
     JOIN("join"),

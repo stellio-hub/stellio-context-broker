@@ -360,6 +360,8 @@ object ErrorMessages {
         fun unparsableQueryMessage(message: String?) = "Query could not be parsed: $message"
         fun invalidQQueryMessage(message: String) = "Q query is invalid: $message"
         fun invalidScopeQQueryMessage(scopeQ: String) = "Scope query is invalid: $scopeQ"
+        fun invalidLanguageTagInQQueryMessage(attributePath: String) =
+            "Q query is invalid: the trailing path of $attributePath, named in langProperties, is not a language tag"
 
         const val MISSING_REQUIRED_QUERY_PARAMETER_MESSAGE =
             "One of 'type', 'attrs', 'q', 'geoQ' must be provided in the query unless local is true"

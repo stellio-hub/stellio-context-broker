@@ -1,6 +1,8 @@
 package com.egm.stellio.shared.util
 
 import com.egm.stellio.shared.model.BadRequestDataException
+import com.egm.stellio.shared.queryparameter.parseQQuery
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidLanguageTagInQQueryMessage
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -78,6 +80,31 @@ class QueryUtilsTests {
         validateScopeQ(scopeQ).shouldFail {
             assertInstanceOf(BadRequestDataException::class.java, it)
             assertEquals("Scope query is invalid: $scopeQ", it.message)
+        }
+    }
+
+    @Test
+    fun `checkLanguageTags should accept the language tags of the attributes named in langProperties`() = runTest {
+        val q = """street[fr]=="Grand Place";street[@none]=="Grote Markt"|street[*]~="Grand.*""""
+        parseQQuery(q).shouldSucceedWith {
+            it.checkLanguageTags(setOf("street"), APIC_COMPOUND_CONTEXTS).shouldSucceed()
+        }
+    }
+
+    @Test
+    fun `checkLanguageTags should accept any trailing path of an attribute not named in langProperties`() = runTest {
+        parseQQuery("""address[city]=="Berlin";street[fr]=="Grand Place"""").shouldSucceedWith {
+            it.checkLanguageTags(setOf("name"), APIC_COMPOUND_CONTEXTS).shouldSucceed()
+        }
+    }
+
+    @Test
+    fun `checkLanguageTags should reject a trailing path that is not a language tag for a named attribute`() = runTest {
+        parseQQuery("""name=="x";street[city.name]=="Berlin"""").shouldSucceedWith {
+            it.checkLanguageTags(setOf("street"), APIC_COMPOUND_CONTEXTS).shouldFailWith { error ->
+                error is BadRequestDataException &&
+                    error.message == invalidLanguageTagInQQueryMessage("street[city.name]")
+            }
         }
     }
 }

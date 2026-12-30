@@ -75,7 +75,7 @@ class SubscriptionService(
             entity_selector.id as entity_id, id_pattern, entity_selector.type_selection as type_selection, georel, 
             geometry, coordinates, pgis_geometry, geoproperty, scope_q, expires_at, contexts, throttling, sys_attrs, 
             lang, datasetId, jsonld_context, join_type, join_level, show_changes, pick, omit, cooldown, timeout,
-            json_keys, expand_values
+            json_keys, expand_values, lang_properties
         FROM subscription
         LEFT JOIN entity_selector on subscription.id = entity_selector.subscription_id
         LEFT JOIN geometry_query on subscription.id = geometry_query.subscription_id
@@ -91,13 +91,13 @@ class SubscriptionService(
                 notif_format, endpoint_uri, endpoint_accept, endpoint_receiver_info, endpoint_notifier_info,
                 times_sent, is_active, expires_at, sub, contexts, throttling, sys_attrs, lang, datasetId,
                 jsonld_context, join_type, join_level, show_changes, pick, omit, cooldown, timeout,
-                json_keys, expand_values)
+                json_keys, expand_values, lang_properties)
             VALUES(:id, :type, :subscription_name, :created_at, :modified_at, :description,
                 :watched_attributes, :notification_trigger, :time_interval, :q, :scope_q, :notif_attributes,
                 :notif_format, :endpoint_uri, :endpoint_accept, :endpoint_receiver_info, :endpoint_notifier_info,
                 :times_sent, :is_active, :expires_at, :sub, :contexts, :throttling, :sys_attrs, :lang, :datasetId,
                 :jsonld_context, :join_type, :join_level, :show_changes, :pick, :omit, :cooldown, :timeout,
-                :json_keys, :expand_values)
+                :json_keys, :expand_values, :lang_properties)
             ON CONFLICT (id)
                 DO UPDATE SET subscription_name = :subscription_name, modified_at = :modified_at,
                     description = :description, watched_attributes = :watched_attributes,
@@ -109,7 +109,7 @@ class SubscriptionService(
                     sys_attrs = :sys_attrs, lang = :lang, datasetId = :datasetId, jsonld_context = :jsonld_context,
                     join_type = :join_type, join_level = :join_level, show_changes = :show_changes,
                     pick = :pick, omit = :omit, cooldown = :cooldown, timeout = :timeout,
-                    json_keys = :json_keys, expand_values = :expand_values
+                    json_keys = :json_keys, expand_values = :expand_values, lang_properties = :lang_properties
             """.trimIndent()
 
         databaseClient.sql(insertStatement)
@@ -149,6 +149,7 @@ class SubscriptionService(
             .bind("timeout", subscription.notification.endpoint.timeout)
             .bind("json_keys", subscription.jsonKeys?.toTypedArray())
             .bind("expand_values", subscription.expandValues?.toTypedArray())
+            .bind("lang_properties", subscription.langProperties?.toTypedArray())
             .execute().bind()
 
         subscription.geoQ?.let { geoQ ->
@@ -369,7 +370,7 @@ class SubscriptionService(
         getMatchingSubscriptions(updatedAttribute, notificationTrigger)
             .filter {
                 val entitiesFilter = prepareEntitiesQuery(it.entities, expandedEntity)
-                val qFilter = prepareQQuery(it.q, it.jsonKeys, it.expandValues, expandedEntity, it.contexts)
+                val qFilter = prepareQQuery(it, expandedEntity)
                 val scopeFilter = prepareScopeQQuery(it.scopeQ, expandedEntity)
                 val geoQueryFilter = prepareGeoQuery(it.geoQ, expandedEntity)
 
@@ -405,17 +406,18 @@ class SubscriptionService(
             }
         }
 
-    suspend fun prepareQQuery(
-        query: String?,
-        jsonKeys: Set<String>?,
-        expandValues: Set<String>?,
-        expandedEntity: ExpandedEntity,
-        contexts: List<String>
-    ): String? =
-        query?.let {
+    suspend fun prepareQQuery(subscription: Subscription, expandedEntity: ExpandedEntity): String? =
+        subscription.q?.let {
             // q query has been validated at subscription creation time
             val qNode = parseQQuery(it).getOrNull()!!
-            buildQQuery(qNode, jsonKeys.orEmpty(), expandValues.orEmpty(), contexts, expandedEntity)
+            buildQQuery(
+                qNode,
+                subscription.jsonKeys.orEmpty(),
+                subscription.expandValues.orEmpty(),
+                subscription.langProperties.orEmpty(),
+                subscription.contexts,
+                expandedEntity
+            )
         }
 
     suspend fun prepareScopeQQuery(
@@ -524,7 +526,8 @@ class SubscriptionService(
             datasetId = toNullableList(row["datasetId"]),
             jsonldContext = toNullableUri(row["jsonld_context"]),
             jsonKeys = toNullableSet(row["json_keys"]),
-            expandValues = toNullableSet(row["expand_values"])
+            expandValues = toNullableSet(row["expand_values"]),
+            langProperties = toNullableSet(row["lang_properties"])
         )
     }
 

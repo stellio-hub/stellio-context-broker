@@ -20,6 +20,7 @@ import com.egm.stellio.shared.util.DEVICE_IRI
 import com.egm.stellio.shared.util.DEVICE_TERM
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.INCOMING_TERM
+import com.egm.stellio.shared.util.JsonLdUtils
 import com.egm.stellio.shared.util.JsonLdUtils.expandJsonLdEntity
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.NAME_IRI
@@ -1606,5 +1607,42 @@ class SubscriptionServiceTests : WithTimescaleContainer, WithKafkaContainer() {
 
         assertThat(contextLink)
             .contains("/ngsi-ld/v1/subscriptions/${subscription.id}/context")
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "'street[fr]==\"Grand Place\"', street, 1",
+        "'street[nl]==\"Grand Place\"', street, 0",
+        "'street[*]==\"Grote Markt\"', street, 1",
+        "'street[fr]==\"Grand Place\"', name, 0"
+    )
+    fun `getMatchingSubscriptions should read the trailing path of a q query according to langProperties`(
+        q: String,
+        langProperties: String,
+        expectedSize: Int
+    ) = runTest {
+        val expandedEntity = expandJsonLdEntity(
+            """
+            {
+                "id": "urn:ngsi-ld:BeeHive:01",
+                "type": "BeeHive",
+                "street": { "type": "LanguageProperty", "languageMap": { "fr": "Grand Place", "nl": "Grote Markt" } }
+            }
+            """.trimIndent(),
+            APIC_COMPOUND_CONTEXTS
+        )
+        val subscription = gimmeSubscriptionFromMembers(
+            mapOf("watchedAttributes" to listOf("street"), "q" to q, "langProperties" to langProperties)
+        )
+        subscriptionService.upsert(subscription, mockUserSub).shouldSucceed()
+
+        subscriptionService.getMatchingSubscriptions(
+            expandedEntity,
+            Pair(JsonLdUtils.expandJsonLdTerm("street", APIC_COMPOUND_CONTEXTS), null),
+            ATTRIBUTE_UPDATED
+        ).shouldSucceedWith {
+            assertEquals(expectedSize, it.size)
+            if (expectedSize > 0) assertEquals(setOf(langProperties), it.first().langProperties)
+        }
     }
 }

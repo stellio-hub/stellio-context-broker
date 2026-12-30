@@ -152,7 +152,13 @@ class EntityQueryService(
         ).let { sqlFilter ->
             entitiesQuery.q?.let { q ->
                 sqlFilter.wrapToAndClause(
-                    buildQQuery(q, entitiesQuery.jsonKeys, entitiesQuery.expandValues, entitiesQuery.contexts)
+                    buildQQuery(
+                        q,
+                        entitiesQuery.jsonKeys,
+                        entitiesQuery.expandValues,
+                        entitiesQuery.langProperties,
+                        entitiesQuery.contexts
+                    )
                 )
             } ?: sqlFilter
         }.let { sqlFilter ->

@@ -25,7 +25,8 @@ sealed class EntitiesQuery(
     open val ordering: OrderingParams = OrderingParams(),
     open val contexts: List<String>,
     open val jsonKeys: Set<String>,
-    open val expandValues: Set<String>
+    open val expandValues: Set<String>,
+    open val langProperties: Set<String>
 )
 
 data class EntitiesQueryFromGet(
@@ -45,7 +46,8 @@ data class EntitiesQueryFromGet(
     override val ordering: OrderingParams = OrderingParams(),
     override val contexts: List<String>,
     override val jsonKeys: Set<String> = emptySet(),
-    override val expandValues: Set<String> = emptySet()
+    override val expandValues: Set<String> = emptySet(),
+    override val langProperties: Set<String> = emptySet()
 ) : EntitiesQuery(
     q,
     scopeQ,
@@ -60,7 +62,8 @@ data class EntitiesQueryFromGet(
     ordering,
     contexts,
     jsonKeys,
-    expandValues
+    expandValues,
+    langProperties
 )
 
 data class EntitiesQueryFromPost(
@@ -78,7 +81,8 @@ data class EntitiesQueryFromPost(
     override val ordering: OrderingParams = OrderingParams(),
     override val contexts: List<String>,
     override val jsonKeys: Set<String> = emptySet(),
-    override val expandValues: Set<String> = emptySet()
+    override val expandValues: Set<String> = emptySet(),
+    override val langProperties: Set<String> = emptySet()
 ) : EntitiesQuery(
     q,
     scopeQ,
@@ -93,5 +97,6 @@ data class EntitiesQueryFromPost(
     ordering,
     contexts,
     jsonKeys,
-    expandValues
+    expandValues,
+    langProperties
 )

@@ -1,6 +1,7 @@
 package com.egm.stellio.subscription.model
 
 import arrow.core.Either
+import arrow.core.flatMap
 import arrow.core.left
 import arrow.core.raise.either
 import arrow.core.right
@@ -38,6 +39,7 @@ import com.egm.stellio.shared.util.JsonLdUtils.expandJsonLdTerm
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
 import com.egm.stellio.shared.util.SetToCommaSeparatedConverter
+import com.egm.stellio.shared.util.checkLanguageTags
 import com.egm.stellio.shared.util.compactTypeSelection
 import com.egm.stellio.shared.util.expandTypeSelection
 import com.egm.stellio.shared.util.ngsiLdDateTime
@@ -100,7 +102,11 @@ data class Subscription(
     @JsonInclude(value = JsonInclude.Include.NON_EMPTY)
     @JsonDeserialize(converter = CommaSeparatedToSetConverter::class)
     @JsonSerialize(converter = SetToCommaSeparatedConverter::class)
-    val expandValues: Set<String>? = null
+    val expandValues: Set<String>? = null,
+    @JsonInclude(value = JsonInclude.Include.NON_EMPTY)
+    @JsonDeserialize(converter = CommaSeparatedToSetConverter::class)
+    @JsonSerialize(converter = SetToCommaSeparatedConverter::class)
+    val langProperties: Set<String>? = null
 ) {
     fun validate(): Either<APIException, Subscription> = either {
         checkTypeIsSubscription().bind()
@@ -142,7 +148,7 @@ data class Subscription(
 
     private fun checkQQueryIsValid(): Either<APIException, Unit> =
         q?.let {
-            parseQQuery(it).map { }
+            parseQQuery(it).flatMap { qNode -> qNode.checkLanguageTags(langProperties.orEmpty(), contexts) }
         } ?: Unit.right()
 
     private fun checkScopeQIsValid(): Either<APIException, Unit> =

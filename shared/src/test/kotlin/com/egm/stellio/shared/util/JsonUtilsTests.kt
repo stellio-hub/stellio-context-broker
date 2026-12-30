@@ -119,7 +119,7 @@ class JsonUtilsTests {
                 serializeObject(expandJsonLdFragment(entityPayload, APIC_COMPOUND_CONTEXTS))
             )
         )
-        assertJsonPayloadsAreEqual(loadSampleData("events/entity/entityCreateEvent.json"), event)
+        assertEventsAreEqual(loadSampleData("events/entity/entityCreateEvent.json"), event)
     }
 
     @Test
@@ -140,7 +140,7 @@ class JsonUtilsTests {
                 )
             )
         )
-        assertJsonPayloadsAreEqual(loadSampleData("events/entity/entityDeleteEvent.json"), event)
+        assertEventsAreEqual(loadSampleData("events/entity/entityDeleteEvent.json"), event)
     }
 
     @Test

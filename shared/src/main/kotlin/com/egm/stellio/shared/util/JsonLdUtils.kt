@@ -4,13 +4,8 @@ import arrow.core.Either
 import arrow.core.left
 import arrow.core.raise.either
 import arrow.core.right
-import com.apicatalog.jsonld.JsonLd
-import com.apicatalog.jsonld.JsonLdError
-import com.apicatalog.jsonld.JsonLdOptions
-import com.apicatalog.jsonld.document.JsonDocument
-import com.apicatalog.jsonld.http.DefaultHttpClient
-import com.apicatalog.jsonld.loader.DocumentLoaderOptions
-import com.apicatalog.jsonld.loader.HttpLoader
+import com.apicatalog.jsonld.JsonLdException
+import com.apicatalog.jsonld.loader.LoaderException
 import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.COMPACTED_ATTRIBUTES_TERMS
@@ -48,15 +43,8 @@ import com.egm.stellio.shared.util.ErrorMessages.JsonLd.UNABLE_TO_EXPAND_PAYLOAD
 import com.egm.stellio.shared.util.ErrorMessages.JsonLdContextServer.contextInvalidMessage
 import com.egm.stellio.shared.util.ErrorMessages.JsonLdContextServer.contextNotFoundInCacheMessage
 import com.egm.stellio.shared.util.JsonUtils.deserializeAs
-import com.egm.stellio.shared.util.JsonUtils.deserializeAsList
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
 import com.egm.stellio.shared.util.JsonUtils.deserializeObject
-import com.egm.stellio.shared.util.JsonUtils.serializeObject
-import jakarta.json.Json
-import jakarta.json.JsonArray
-import jakarta.json.JsonObject
-import jakarta.json.JsonString
-import jakarta.json.JsonStructure
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -64,52 +52,23 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
-import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.time.ZonedDateTime
 
 object JsonLdUtils {
 
-    private const val JSONLD_GRAPH = "@graph"
-
     val logger: Logger = LoggerFactory.getLogger(javaClass)
-
-    private const val DOCUMENT_CACHE_CAPACITY = 256
-
-    // JsonLdOptions provides a context cache that is not populated
-    // and planned for removal in V2 (https://github.com/filip26/titanium-json-ld/pull/304#pullrequestreview-1799564976)
-    // also see https://github.com/filip26/titanium-json-ld/issues/292#issuecomment-3567982362
-    private val jsonLdOptions = JsonLdOptions().apply {
-        documentCache = RemovableLruCache(DOCUMENT_CACHE_CAPACITY)
-    }
-    private val loader = HttpLoader(DefaultHttpClient.defaultInstance())
 
     private val coroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
-    private fun buildContextDocument(contexts: List<String>): JsonStructure {
-        val contextsArray = Json.createArrayBuilder()
-        contexts.forEach { contextsArray.add(it) }
-        return contextsArray.build()
-    }
-
-    // Per-call copy (keeps the shared documentCache): setting expandContext on the shared options would race
-    private fun expandOptionsFor(contexts: List<String>): JsonLdOptions =
-        JsonLdOptions(jsonLdOptions).apply {
-            expandContext = JsonDocument.of(buildContextDocument(contexts))
-        }
-
-    fun deleteAndReload(context: URI, reload: Boolean): Either<APIException, Unit> {
-        val documentCache = jsonLdOptions.documentCache as RemovableLruCache
-        return if (documentCache.containsKey(context.toString())) {
-            documentCache.remove(context.toString())
-            CachedContextExpansion.invalidate(context.toString())
+    fun deleteAndReload(context: URI, reload: Boolean): Either<APIException, Unit> =
+        if (JsonLdProcessor.evict(context)) {
             if (reload) {
                 // force a reload by expanding a random term from the core context
                 expandJsonLdTerm(NGSILD_UNIT_CODE_TERM, context.toString())
             }
             Unit.right()
         } else ResourceNotFoundException(contextNotFoundInCacheMessage(context.toString())).left()
-    }
 
     suspend fun expandDeserializedPayload(
         deserializedPayload: Map<String, Any>,
@@ -157,15 +116,9 @@ object JsonLdUtils {
             NGSILD_TYPE_TERM -> JSONLD_TYPE_KW
             NGSILD_SCOPE_TERM -> NGSILD_SCOPE_IRI
             else -> try {
-                val preparedTerm = mapOf(term to mapOf<String, Any>())
-                val document = JsonDocument.of(serializeObject(preparedTerm).byteInputStream())
-                CachedContextExpansion.expand(document, contexts, expandOptionsFor(contexts), frameExpansion = false)
-                    .let {
-                        if (it.isNotEmpty())
-                            (it[0] as JsonObject).keys.first()
-                        else term
-                    }
-            } catch (e: JsonLdError) {
+                val expandedNodes = JsonLdProcessor.expand(mapOf(term to emptyMap<String, Any>()), contexts)
+                (expandedNodes.firstOrNull() as? Map<String, Any>)?.keys?.first() ?: term
+            } catch (e: JsonLdException) {
                 logger.error("Unable to expand term $term with context $contexts: ${e.message}")
                 throw e.toAPIException()
             }
@@ -223,7 +176,7 @@ object JsonLdUtils {
     ): Map<String, Any> {
         // transform the GeoJSON value of geo properties into WKT format before JSON-LD expansion
         // since JSON-LD expansion breaks the data (e.g., flattening the lists of lists).
-        // Contexts are passed via the expand options (see CachedContextExpansion), so drop any embedded @context
+        // Contexts are resolved separately (see JsonLdProcessor), so drop any embedded @context
         val preparedFragment =
             if (doGeoPropertyTransformation)
                 transformGeoPropertiesToWKT(fragment).minus(JSONLD_CONTEXT_KW)
@@ -231,19 +184,11 @@ object JsonLdUtils {
                 fragment.minus(JSONLD_CONTEXT_KW)
 
         return try {
-            val expansionProcess = coroutineScope.async {
-                val document = JsonDocument.of(serializeObject(preparedFragment).byteInputStream())
-                CachedContextExpansion.expand(document, contexts, expandOptionsFor(contexts), frameExpansion = false)
-            }
-            val expandedFragment = expansionProcess.await()
-            if (expandedFragment.isEmpty())
-                throw BadRequestDataException(UNABLE_TO_EXPAND_PAYLOAD_MESSAGE)
-
-            val outputStream = ByteArrayOutputStream()
-            val jsonWriter = Json.createWriter(outputStream)
-            jsonWriter.write(expandedFragment.getJsonObject(0))
-            deserializeObject(outputStream.toString())
-        } catch (e: JsonLdError) {
+            coroutineScope.async { JsonLdProcessor.expand(preparedFragment, contexts) }
+                .await()
+                .firstOrNull() as? Map<String, Any>
+                ?: throw BadRequestDataException(UNABLE_TO_EXPAND_PAYLOAD_MESSAGE)
+        } catch (e: JsonLdException) {
             logger.error("Unable to expand fragment with context $contexts: ${e.message}")
             throw e.toAPIException(e.cause?.cause?.message)
         }
@@ -251,9 +196,9 @@ object JsonLdUtils {
 
     fun checkJsonldContext(context: URI): Either<APIException, Unit> = either {
         return try {
-            loader.loadDocument(context, DocumentLoaderOptions())
+            JsonLdProcessor.loadContext(context)
             Unit.right()
-        } catch (e: JsonLdError) {
+        } catch (e: LoaderException) {
             e.toAPIException(e.cause?.cause?.message).left()
         } catch (e: IllegalArgumentException) {
             BadRequestDataException(e.cause?.message ?: contextInvalidMessage(context.toString())).left()
@@ -311,59 +256,15 @@ object JsonLdUtils {
         expandedEntity: ExpandedEntity,
         contexts: List<String>
     ): CompactedEntity =
-        JsonLd.compact(
-            JsonDocument.of(serializeObject(expandedEntity.members).byteInputStream()),
-            JsonDocument.of(buildContextDocument(contexts))
-        )
-            .options(jsonLdOptions)
-            .get()
-            .toPrimitiveMap()
+        JsonLdProcessor.compact(expandedEntity.members, contexts)
             .let(::restoreGeoPropertiesFromWKT)
-
-    private fun JsonObject.toPrimitiveMap(): Map<String, Any> {
-        val outputStream = ByteArrayOutputStream()
-        val jsonWriter = Json.createWriter(outputStream)
-        jsonWriter.write(this)
-        return deserializeObject(outputStream.toString())
-    }
+            .plus(JSONLD_CONTEXT_KW to (contexts.singleOrNull() ?: contexts))
 
     fun compactEntities(
         entities: List<ExpandedEntity>,
         contexts: List<String>
-    ): List<CompactedEntity> {
-        // do not try to compact an empty list, it will fail
-        if (entities.isEmpty()) return emptyList()
-
-        val jsonObject = JsonLd.compact(
-            JsonDocument.of(serializeObject(entities.map { it.members }).byteInputStream()),
-            JsonDocument.of(buildContextDocument(contexts))
-        )
-            .options(jsonLdOptions)
-            .get()
-
-        return if (entities.size == 1)
-            listOf(restoreGeoPropertiesFromWKT(jsonObject.toPrimitiveMap()))
-        else {
-            // extract the context from the root of the object to inject it back in the compacted entities later
-            val context: Any =
-                if (jsonObject[JSONLD_CONTEXT_KW] is JsonArray)
-                    (jsonObject[JSONLD_CONTEXT_KW] as JsonArray).map { (it as JsonString).string }
-                else (jsonObject[JSONLD_CONTEXT_KW] as JsonString).string
-            // extract compacted entities from the @graph key
-            (jsonObject[JSONLD_GRAPH] as JsonArray).toPrimitiveListOfObjects()
-                .map {
-                    restoreGeoPropertiesFromWKT(it)
-                        .plus(JSONLD_CONTEXT_KW to context)
-                }
-        }
-    }
-
-    private fun JsonArray.toPrimitiveListOfObjects(): List<Map<String, Any>> {
-        val outputStream = ByteArrayOutputStream()
-        val jsonWriter = Json.createWriter(outputStream)
-        jsonWriter.write(this)
-        return outputStream.toString().deserializeAsList()
-    }
+    ): List<CompactedEntity> =
+        entities.map { compactEntity(it, contexts) }
 
     fun compactTerms(terms: List<ExpandedTerm>, contexts: List<String>): List<String> =
         terms.map {
@@ -374,14 +275,9 @@ object JsonLdUtils {
      * Compact a term (type, attribute name, ...) using the provided context.
      */
     fun compactTerm(term: String, contexts: List<String>): String =
-        JsonLd.compact(
-            JsonDocument.of(serializeObject(mapOf(term to emptyMap<String, Any>())).byteInputStream()),
-            JsonDocument.of(buildContextDocument(contexts))
-        )
-            .options(jsonLdOptions)
-            .get()
+        JsonLdProcessor.compact(mapOf(term to emptyMap<String, Any>()), contexts)
             .keys
-            .elementAtOrElse(0) { _ -> term }
+            .firstOrNull() ?: term
 
     /**
      * Compact a term using the provided context, memoizing the result in the caller-provided cache so a term
@@ -398,15 +294,8 @@ object JsonLdUtils {
         attribute: ExpandedAttributes,
         contexts: List<String>
     ): Map<String, CompactedAttributeInstance> =
-        JsonLd.compact(
-            JsonDocument.of(serializeObject(attribute).byteInputStream()),
-            JsonDocument.of(buildContextDocument(contexts))
-        )
-            .options(jsonLdOptions)
-            .get()
-            .toPrimitiveMap()
+        JsonLdProcessor.compact(attribute, contexts)
             .let(::restoreGeoPropertiesFromWKT)
-            .minus(JSONLD_CONTEXT_KW)
             .mapValues { it.value as CompactedAttributeInstance }
 
     /**

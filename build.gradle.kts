@@ -66,8 +66,7 @@ subprojects {
 
         implementation("tools.jackson.module:jackson-module-kotlin")
 
-        implementation("com.apicatalog:titanium-json-ld:1.7.0")
-        implementation("org.glassfish:jakarta.json:2.0.1")
+        implementation("com.apicatalog:titanium-json-ld:2.0.1")
 
         implementation("com.github.stellio-hub:json-merge:0.1.0")
         implementation("org.json:json:20260719")

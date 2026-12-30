@@ -407,8 +407,7 @@ class SubscriptionTests {
                 it.message
             )
             assertEquals(
-                "Caused by: JsonLdError[code=There was a problem encountered " +
-                    "loading a remote context [code=LOADING_REMOTE_CONTEXT_FAILED]., message=There was a problem " +
+                "Caused by: JsonLdException[LOADING_REMOTE_CONTEXT_FAILED, message=There was a problem " +
                     "encountered loading a remote context " +
                     "[https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-non-existing.jsonld]]",
                 it.detail

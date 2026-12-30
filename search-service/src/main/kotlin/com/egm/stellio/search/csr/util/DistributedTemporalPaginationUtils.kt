@@ -1,11 +1,13 @@
 package com.egm.stellio.search.csr.util
 
-import com.apicatalog.jsonld.http.link.Link
 import com.egm.stellio.search.temporal.model.TemporalPagination
 import com.egm.stellio.search.temporal.model.TemporalQuery
 import org.springframework.web.util.UriComponentsBuilder
 import org.springframework.web.util.UriUtils
 import java.nio.charset.StandardCharsets.UTF_8
+
+// a header can contain several links, and the target of a link can contain commas
+private val linkRegex = """<([^>]*)>[^<]*?;\s*rel="?([^",;]+)""".toRegex(RegexOption.IGNORE_CASE)
 
 fun getTemporalPagination(links: List<String>): TemporalPagination {
     val remote = parseRemoteOffsets(links)
@@ -27,13 +29,13 @@ fun Iterable<TemporalPagination>.mergeTemporalPagination(query: TemporalQuery): 
 }
 
 private fun parseRemoteOffsets(headers: List<String>): List<Pair<String, Long>> = headers.flatMap { header ->
-    runCatching { Link.of(header) }.getOrDefault(emptyList()).flatMap { link ->
+    linkRegex.findAll(header).toList().flatMap { link ->
         runCatching {
-            val offset = UriComponentsBuilder.fromUri(link.target()).build().queryParams.getFirst("offsetN")
+            val offset = UriComponentsBuilder.fromUriString(link.groupValues[1]).build().queryParams.getFirst("offsetN")
                 ?.let { UriUtils.decode(it, UTF_8) }
                 ?.toLongOrNull()?.takeIf { it >= 0 }
             if (offset == null) emptyList()
-            else link.relations().map { it.lowercase() to offset }
+            else link.groupValues[2].split(" ").map { it.lowercase() to offset }
         }.getOrDefault(emptyList())
     }
 }

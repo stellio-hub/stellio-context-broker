@@ -42,8 +42,10 @@ internal object JsonLdProcessor {
         .with { uri, loaderOptions -> documentCache[uri] ?: fetch(uri, loaderOptions).also { documentCache[uri] = it } }
         .processingPolicy(Options.ProcessingPolicy.Ignore)
 
-    // No eviction needed: only a handful of distinct context lists are used in a deployment
-    private val activeContextCache = ConcurrentHashMap<List<String>, Context>()
+    // Only a handful of distinct context lists are used in a deployment, but they are chosen by the clients:
+    // the cache is cleared when it is full, as a LRU cache would need a lock on every read
+    internal const val ACTIVE_CONTEXT_CACHE_CAPACITY = 256
+    internal val activeContextCache = ConcurrentHashMap<List<String>, Context>()
 
     private val emptyContext = buildContext(emptyList())
 
@@ -57,9 +59,10 @@ internal object JsonLdProcessor {
      * Remove a context from the caches, return false if it was not cached.
      */
     fun evict(context: URI): Boolean {
-        val isCached = documentCache.remove(context) != null
-        if (isCached) activeContextCache.keys.removeIf { context.toString() in it }
-        return isCached
+        // the document may have been evicted from its cache while active contexts built from it are still there
+        val isDocumentCached = documentCache.remove(context) != null
+        val isActiveContextCached = activeContextCache.keys.removeIf { context.toString() in it }
+        return isDocumentCached || isActiveContextCached
     }
 
     private fun fetch(uri: URI, loaderOptions: DocumentLoader.Options): Document =
@@ -111,7 +114,10 @@ internal object JsonLdProcessor {
 
     // not using computeIfAbsent as it would hold a lock on the cache while fetching the contexts
     private fun activeContext(contexts: List<String>): Context =
-        activeContextCache[contexts] ?: buildContext(contexts).also { activeContextCache[contexts] = it }
+        activeContextCache[contexts] ?: buildContext(contexts).also {
+            if (activeContextCache.size >= ACTIVE_CONTEXT_CACHE_CAPACITY) activeContextCache.clear()
+            activeContextCache[contexts] = it
+        }
 
     // the inverse context is otherwise lazily added by the first compaction: do it before sharing the context
     private fun buildContext(contexts: List<String>): Context =

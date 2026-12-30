@@ -668,6 +668,18 @@ class JsonLdUtilsTests {
     }
 
     @Test
+    fun `it should limit the number of cached active contexts`() = runTest {
+        val capacity = JsonLdProcessor.ACTIVE_CONTEXT_CACHE_CAPACITY
+        repeat(capacity) {
+            val contexts = List(it / 2 + 1) { NGSILD_TEST_CORE_CONTEXT }
+            expandJsonLdTerm("incoming", if (it % 2 == 0) contexts else listOf(APIC_CONTEXT) + contexts)
+        }
+        expandJsonLdTerm("incoming", APIC_COMPOUND_CONTEXTS)
+
+        assertThat(JsonLdProcessor.activeContextCache).hasSizeBetween(1, capacity)
+    }
+
+    @Test
     fun `deleteAndReload should delete and reload a context from the cache`() = runTest {
         val contextUrl = "http://other.stellio.test/jsonld-contexts/ngsi-ld-core-context-v1.9.jsonld"
 

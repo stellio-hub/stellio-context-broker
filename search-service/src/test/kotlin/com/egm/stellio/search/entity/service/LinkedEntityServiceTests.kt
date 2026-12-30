@@ -1198,6 +1198,201 @@ class LinkedEntityServiceTests {
             assertEquals("from inclusive", (mergedEntity["description"] as Map<*, *>)["value"])
         }
 
+    private fun mockLinkedEntityLinkingBack() {
+        coEvery {
+            entityQueryService.queryEntities(any())
+        } coAnswers {
+            Pair(
+                listOf(
+                    loadAndExpandMinimalLinkedEntity(
+                        id = "urn:ngsi-ld:LinkedEntity:01",
+                        attributes = """
+                            "backRel": {
+                                "type": "Relationship",
+                                "object": "urn:ngsi-ld:LinkingEntity:01"
+                            }
+                        """.trimIndent()
+                    )
+                ),
+                1
+            ).right()
+        }
+    }
+
+    private fun joinQuery(
+        joinType: JoinType,
+        joinLevel: Int,
+        containedBy: Set<String> = emptySet()
+    ) = EntitiesQueryFromGet(
+        linkedEntityQuery = LinkedEntityQuery(joinType, joinLevel.toUInt(), containedBy.map { it.toUri() }.toSet()),
+        paginationQuery = PaginationQuery(0, 100),
+        contexts = NGSILD_TEST_CORE_CONTEXTS
+    )
+
+    private fun verifyLocallyQueriedIds(vararg ids: Set<String>) {
+        coVerify(exactly = ids.size) { entityQueryService.queryEntities(any()) }
+        ids.forEach { levelIds ->
+            val levelUris = levelIds.map { it.toUri() }.toSet()
+            coVerify { entityQueryService.queryEntities(match { (it as EntitiesQueryFromGet).ids == levelUris }) }
+        }
+    }
+
+    @Test
+    fun `processLinkedEntities should not return again an entity previously encountered when flattened`() = runTest {
+        mockLinkedEntityLinkingBack()
+        val linkingEntity = linkingEntityWithTwoRelationships.minus("rel2")
+
+        val flattenedEntities = linkedEntityService.processLinkedEntities(
+            linkingEntity,
+            joinQuery(JoinType.FLAT, 3),
+            HttpHeaders()
+        ).shouldSucceedAndResult().first
+
+        assertThat(flattenedEntities.map { it["id"] })
+            .containsExactly("urn:ngsi-ld:LinkingEntity:01", "urn:ngsi-ld:LinkedEntity:01")
+        verifyLocallyQueriedIds(setOf("urn:ngsi-ld:LinkedEntity:01"))
+    }
+
+    @Test
+    fun `processLinkedEntities should not inline an entity previously encountered`() = runTest {
+        mockLinkedEntityLinkingBack()
+        val linkingEntity = linkingEntityWithTwoRelationships.minus("rel2")
+
+        val inlinedEntity = linkedEntityService.processLinkedEntities(
+            linkingEntity,
+            joinQuery(JoinType.INLINE, 3),
+            HttpHeaders()
+        ).shouldSucceedAndResult().first.single()
+
+        val linkedEntity = (inlinedEntity["rel1"] as Map<*, *>)["entity"] as Map<*, *>
+        assertEquals("urn:ngsi-ld:LinkedEntity:01", linkedEntity["id"])
+        assertFalse((linkedEntity["backRel"] as Map<*, *>).containsKey("entity"))
+        verifyLocallyQueriedIds(setOf("urn:ngsi-ld:LinkedEntity:01"))
+    }
+
+    @Test
+    fun `processLinkedEntities should not return the entities listed in containedBy`() = runTest {
+        coEvery {
+            entityQueryService.queryEntities(any())
+        } coAnswers {
+            Pair(listOf(loadAndExpandMinimalLinkedEntity("urn:ngsi-ld:LinkedEntity:02")), 1).right()
+        }
+
+        val flattenedEntities = linkedEntityService.processLinkedEntities(
+            linkingEntityWithTwoRelationships,
+            joinQuery(JoinType.FLAT, 1, setOf("urn:ngsi-ld:LinkedEntity:01", "urn:ngsi-ld:Unknown:01")),
+            HttpHeaders()
+        ).shouldSucceedAndResult().first
+
+        assertThat(flattenedEntities.map { it["id"] })
+            .containsExactly("urn:ngsi-ld:LinkingEntity:01", "urn:ngsi-ld:LinkedEntity:02")
+        verifyLocallyQueriedIds(setOf("urn:ngsi-ld:LinkedEntity:02"))
+    }
+
+    @Test
+    fun `processLinkedEntities should not inline on the 2nd level an entity listed in containedBy`() = runTest {
+        prepareMockedAnswersForJoinLevel2OnEntity()
+
+        val inlinedEntity = linkedEntityService.processLinkedEntities(
+            linkingEntityWithTwoRelationships,
+            joinQuery(JoinType.INLINE, 2, setOf("urn:ngsi-ld:LinkedEntity:Level2:01")),
+            HttpHeaders()
+        ).shouldSucceedAndResult().first.single()
+
+        val level1Entity = (inlinedEntity["rel1"] as Map<*, *>)["entity"] as Map<*, *>
+        assertFalse((level1Entity["rel3"] as Map<*, *>).containsKey("entity"))
+        val otherLevel1Entity = (inlinedEntity["rel2"] as Map<*, *>)["entity"] as Map<*, *>
+        assertThat((otherLevel1Entity["rel3"] as Map<*, *>)["entity"]).isNotNull
+        verifyLocallyQueriedIds(
+            setOf("urn:ngsi-ld:LinkedEntity:01", "urn:ngsi-ld:LinkedEntity:02"),
+            setOf("urn:ngsi-ld:LinkedEntity:Level2:02")
+        )
+    }
+
+    @Test
+    fun `processLinkedEntities should not return on the 2nd level an entity encountered on the 1st level`() =
+        runTest {
+            coEvery {
+                entityQueryService.queryEntities(any())
+            } coAnswers {
+                Pair(
+                    listOf(
+                        loadAndExpandMinimalLinkedEntity(
+                            id = "urn:ngsi-ld:LinkedEntity:01",
+                            attributes = """
+                                "rel3": {
+                                    "type": "Relationship",
+                                    "object": "urn:ngsi-ld:LinkedEntity:02"
+                                }
+                            """.trimIndent()
+                        ),
+                        loadAndExpandMinimalLinkedEntity("urn:ngsi-ld:LinkedEntity:02")
+                    ),
+                    2
+                ).right()
+            }
+
+            val flattenedEntities = linkedEntityService.processLinkedEntities(
+                linkingEntityWithTwoRelationships,
+                joinQuery(JoinType.FLAT, 2),
+                HttpHeaders()
+            ).shouldSucceedAndResult().first
+
+            assertThat(flattenedEntities.map { it["id"] }).containsExactly(
+                "urn:ngsi-ld:LinkingEntity:01",
+                "urn:ngsi-ld:LinkedEntity:01",
+                "urn:ngsi-ld:LinkedEntity:02"
+            )
+            verifyLocallyQueriedIds(setOf("urn:ngsi-ld:LinkedEntity:01", "urn:ngsi-ld:LinkedEntity:02"))
+        }
+
+    @Test
+    fun `processLinkedEntities should not return as a linked entity another entity of the query`() = runTest {
+        mockLocalLinkedEntity01()
+        val otherLinkingEntity = linkingEntityWithTwoRelationships.plus(
+            mapOf(
+                "id" to "urn:ngsi-ld:LinkingEntity:02",
+                "rel2" to mapOf("type" to "Relationship", "object" to "urn:ngsi-ld:LinkingEntity:01")
+            )
+        )
+
+        val flattenedEntities = linkedEntityService.processLinkedEntities(
+            listOf(linkingEntityWithTwoRelationships.minus("rel2"), otherLinkingEntity),
+            joinQuery(JoinType.FLAT, 1),
+            HttpHeaders()
+        ).shouldSucceedAndResult().first
+
+        assertThat(flattenedEntities.map { it["id"] }).containsExactly(
+            "urn:ngsi-ld:LinkingEntity:01",
+            "urn:ngsi-ld:LinkingEntity:02",
+            "urn:ngsi-ld:LinkedEntity:01"
+        )
+        verifyLocallyQueriedIds(setOf("urn:ngsi-ld:LinkedEntity:01"))
+    }
+
+    @Test
+    fun `processLinkedEntities should not query context sources for the entities listed in containedBy`() =
+        runTest {
+            mockLocalLinkedEntity01()
+            coEvery {
+                distributedEntityConsumptionService.distributeQueryEntitiesOperation(any(), any(), any())
+            } returns Triple(emptyList(), emptyList(), emptyList())
+
+            linkedEntityService.processLinkedEntities(
+                linkingEntityWithObjectTypes,
+                joinQuery(JoinType.INLINE, 1, setOf("urn:ngsi-ld:LinkedEntity:02")),
+                HttpHeaders()
+            ).shouldSucceed()
+
+            coVerify {
+                distributedEntityConsumptionService.distributeQueryEntitiesOperation(
+                    match { it.ids == setOf("urn:ngsi-ld:LinkedEntity:01".toUri()) },
+                    any(),
+                    match { it.getFirst("id") == "urn:ngsi-ld:LinkedEntity:01" }
+                )
+            }
+        }
+
     private suspend fun loadAndExpandMinimalLinkedEntity(id: String, attributes: String? = null): ExpandedEntity =
         loadAndExpandMinimalEntity(id, LINKED_ENTITY_TERM, attributes)
 }

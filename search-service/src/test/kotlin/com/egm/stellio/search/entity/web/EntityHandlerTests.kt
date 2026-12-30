@@ -42,6 +42,8 @@ import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.queryparameter.LinkedEntityQuery.Companion.JoinType
 import com.egm.stellio.shared.queryparameter.PaginationQuery
+import com.egm.stellio.shared.util.APIARY_IRI
+import com.egm.stellio.shared.util.APIARY_TERM
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.APIC_HEADER_LINK
@@ -524,6 +526,42 @@ class EntityHandlerTests {
         webClient.get()
             .uri("/ngsi-ld/v1/entities/$beehiveId")
             .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+            .exchange()
+            .expectStatus().isOk
+    }
+
+    @Test
+    fun `get entity by id should return 404 if the entity does not have the requested type`() = runTest {
+        initializeRetrieveEntityMocks()
+        coEvery {
+            entityQueryService.queryEntity(any())
+        } returns ExpandedEntity(loadSampleData("beehive_expanded.jsonld").deserializeAsMap()).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities/$beehiveId?type=$APIARY_TERM")
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .exchange()
+            .expectStatus().isNotFound
+            .expectBody().json(
+                """
+                {
+                  "type": "https://uri.etsi.org/ngsi-ld/errors/ResourceNotFound",
+                  "title": "${entityNotFoundMessage(beehiveId.toString())}"
+                }
+                """.trimIndent()
+            )
+    }
+
+    @Test
+    fun `get entity by id should return 200 if the entity has the requested type`() = runTest {
+        initializeRetrieveEntityMocks()
+        coEvery {
+            entityQueryService.queryEntity(any())
+        } returns ExpandedEntity(loadSampleData("beehive_expanded.jsonld").deserializeAsMap()).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities/$beehiveId?type=$BEEHIVE_TERM")
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
             .exchange()
             .expectStatus().isOk
     }
@@ -1899,6 +1937,26 @@ class EntityHandlerTests {
     }
 
     @Test
+    fun `append entity attribute should return a 404 and not append if the entity does not have the requested type`() {
+        val jsonLdFile = ClassPathResource("/ngsild/aquac/fragments/BreedingService_newProperty.json")
+        val entityId = "urn:ngsi-ld:BreedingService:0214".toUri()
+        coEvery {
+            entityQueryService.checkEntityTypes(any(), any())
+        } returns ResourceNotFoundException(entityNotFoundMessage(entityId.toString())).left()
+
+        webClient.post()
+            .uri("/ngsi-ld/v1/entities/$entityId/attrs?type=$APIARY_TERM")
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(jsonLdFile)
+            .exchange()
+            .expectStatus().isNotFound
+
+        coVerify { entityQueryService.checkEntityTypes(entityId, APIARY_IRI) }
+        coVerify(exactly = 0) { entityService.appendAttributes(any(), any(), any()) }
+    }
+
+    @Test
     fun `append entity attribute should return a 207 if some attributes could not be appended`() {
         val jsonLdFile = ClassPathResource("/ngsild/aquac/fragments/BreedingService_twoNewProperties.json")
         val entityId = "urn:ngsi-ld:BreedingService:0214".toUri()
@@ -2579,6 +2637,37 @@ class EntityHandlerTests {
         coVerify {
             entityService.deleteEntity(eq(beehiveId))
         }
+    }
+
+    @Test
+    fun `delete entity should return a 404 and not delete the entity if it does not have the requested type`() {
+        coEvery {
+            entityQueryService.checkEntityTypes(any(), any())
+        } returns ResourceNotFoundException(entityNotFoundMessage(beehiveId.toString())).left()
+
+        webClient.delete()
+            .uri("/ngsi-ld/v1/entities/$beehiveId?type=$APIARY_TERM")
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .exchange()
+            .expectStatus().isNotFound
+
+        coVerify { entityQueryService.checkEntityTypes(beehiveId, APIARY_IRI) }
+        coVerify(exactly = 0) { entityService.deleteEntity(any()) }
+    }
+
+    @Test
+    fun `delete entity should delete the entity if it has the requested type`() {
+        coEvery { entityQueryService.checkEntityTypes(any(), any()) } returns Unit.right()
+        coEvery { entityService.deleteEntity(any()) } returns Unit.right()
+
+        webClient.delete()
+            .uri("/ngsi-ld/v1/entities/$beehiveId?type=$BEEHIVE_TERM")
+            .header(HttpHeaders.LINK, APIC_HEADER_LINK)
+            .exchange()
+            .expectStatus().isNoContent
+
+        coVerify { entityQueryService.checkEntityTypes(beehiveId, BEEHIVE_IRI) }
+        coVerify { entityService.deleteEntity(beehiveId) }
     }
 
     @Test

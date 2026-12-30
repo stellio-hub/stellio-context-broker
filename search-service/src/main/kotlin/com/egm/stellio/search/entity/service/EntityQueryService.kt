@@ -4,6 +4,7 @@ import arrow.core.Either
 import arrow.core.flatMap
 import arrow.core.left
 import arrow.core.raise.either
+import arrow.core.raise.ensure
 import arrow.core.right
 import com.egm.stellio.search.authorization.permission.service.AuthorizationService
 import com.egm.stellio.search.authorization.permission.service.WithAndFilter
@@ -17,8 +18,10 @@ import com.egm.stellio.search.entity.model.EntitiesQueryFromPost
 import com.egm.stellio.search.entity.model.Entity
 import com.egm.stellio.search.entity.util.rowToEntity
 import com.egm.stellio.shared.model.APIException
+import com.egm.stellio.shared.model.EntityTypeSelection
 import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.model.ResourceNotFoundException
+import com.egm.stellio.shared.model.areTypesInSelection
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
 import com.egm.stellio.shared.util.buildQQuery
 import com.egm.stellio.shared.util.buildScopeQQuery
@@ -295,6 +298,17 @@ class EntityQueryService(
                     ResourceNotFoundException(entityNotFoundMessage(entityId.toString())).left()
             }
     }
+
+    /**
+     * TS 104 175 §10: an Entity held locally only matches if its id "and where specified type" is equivalent
+     */
+    suspend fun checkEntityTypes(entityId: URI, typeSelection: EntityTypeSelection): Either<APIException, Unit> =
+        either {
+            val entity = retrieve(entityId).bind()
+            ensure(areTypesInSelection(entity.types, typeSelection)) {
+                ResourceNotFoundException(entityNotFoundMessage(entityId.toString()))
+            }
+        }
 
     /**
      * Used for checks before creating a (temporal) entity. Allows to know if the entity does not exist,

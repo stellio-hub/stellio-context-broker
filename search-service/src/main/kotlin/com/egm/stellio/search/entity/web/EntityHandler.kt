@@ -157,14 +157,15 @@ class EntityHandler(
         @RequestHeader httpHeaders: HttpHeaders,
         @PathVariable entityId: URI,
         @AllowedParameters(
-            implemented = [QP.OBSERVED_AT],
-            notImplemented = [QP.FORMAT, QP.OPTIONS, QP.TYPE, QP.LANG, QP.LOCAL, QP.VIA]
+            implemented = [QP.OBSERVED_AT, QP.TYPE],
+            notImplemented = [QP.FORMAT, QP.OPTIONS, QP.LANG, QP.LOCAL, QP.VIA]
         )
         @RequestParam queryParams: MultiValueMap<String, String>,
         @RequestBody requestBody: Mono<String>
     ): ResponseEntity<*> = either {
         val (body, contexts) =
             extractPayloadAndContexts(requestBody, httpHeaders, applicationProperties.contexts.core).bind()
+        checkLocalEntityTypes(entityId, queryParams, contexts).bind()
         val observedAt = queryParams.getFirst(QueryParameter.OBSERVED_AT.key)
             ?.parseTimeParameter(invalidDateParameterMessage(QP.OBSERVED_AT.key))
             ?.getOrElse { return@either BadRequestDataException(it).left().bind<ResponseEntity<*>>() }
@@ -207,6 +208,7 @@ class EntityHandler(
         if (remainingEntity != null) {
             result.addEither(
                 either {
+                    checkLocalEntityTypes(entityId, queryParams, contexts).bind()
                     val ngsiLdEntity = remainingEntity.toNgsiLdEntity().bind()
                     entityService.replaceEntity(
                         entityId,
@@ -331,6 +333,11 @@ class EntityHandler(
 
         val localEntity = either {
             val expandedEntity = entityQueryService.queryEntity(entityId).bind()
+            entitiesQuery.typeSelection?.let {
+                ensure(areTypesInSelection(expandedEntity.types, it)) {
+                    ResourceNotFoundException(entityNotFoundMessage(entityId))
+                }
+            }
             expandedEntity.checkContainsAnyOf(entitiesQuery.attrs).bind()
 
             val filteredExpandedEntity = expandedEntity.filterAttributes(entitiesQuery.attrs)
@@ -390,18 +397,30 @@ class EntityHandler(
      */
     @DeleteMapping("/{entityId}")
     suspend fun delete(
+        @RequestHeader httpHeaders: HttpHeaders,
         @PathVariable entityId: URI,
         @AllowedParameters(implemented = [QP.LOCAL, QP.TYPE], notImplemented = [QP.VIA])
         @RequestParam queryParams: MultiValueMap<String, String>
-    ): ResponseEntity<*> {
+    ): ResponseEntity<*> = either {
+        val contexts = getContextFromLinkHeaderOrDefault(httpHeaders, applicationProperties.contexts.core).bind()
         val result = if (queryParams.getFirst(QP.LOCAL.key)?.toBoolean() != true) {
             distributedEntityProvisionService.distributeDeleteEntity(entityId, queryParams)
         } else BatchOperationResult()
 
-        result.addEither(entityService.deleteEntity(entityId), entityId, null)
+        result.addEither(
+            either {
+                checkLocalEntityTypes(entityId, queryParams, contexts).bind()
+                entityService.deleteEntity(entityId).bind()
+            },
+            entityId,
+            null
+        )
 
-        return result.toNonBatchEndpointResponse(entityId, HttpStatus.NO_CONTENT)
-    }
+        result.toNonBatchEndpointResponse(entityId, HttpStatus.NO_CONTENT)
+    }.fold(
+        { it.toErrorResponse() },
+        { it }
+    )
 
     /**
      * Implements TS 104 176 §7.2.3.3 - Purge Entities
@@ -458,8 +477,8 @@ class EntityHandler(
         @PathVariable entityId: URI,
         @RequestBody requestBody: Mono<String>,
         @AllowedParameters(
-            implemented = [QP.OPTIONS],
-            notImplemented = [QP.TYPE, QP.LOCAL, QP.VIA] // type is for dist-ops
+            implemented = [QP.OPTIONS, QP.TYPE],
+            notImplemented = [QP.LOCAL, QP.VIA]
         )
         @RequestParam queryParams: MultiValueMap<String, String>
     ): ResponseEntity<*> = either {
@@ -468,6 +487,7 @@ class EntityHandler(
 
         val (body, contexts) =
             extractPayloadAndContexts(requestBody, httpHeaders, applicationProperties.contexts.core).bind()
+        checkLocalEntityTypes(entityId, queryParams, contexts).bind()
         val expandedAttributes = expandAttributes(normalizeEntityFragment(body), contexts)
 
         val updateResult = entityService.appendAttributes(
@@ -497,11 +517,12 @@ class EntityHandler(
         @RequestHeader httpHeaders: HttpHeaders,
         @PathVariable entityId: URI,
         @RequestBody requestBody: Mono<String>,
-        @AllowedParameters(implemented = [], notImplemented = [QP.LOCAL, QP.VIA])
+        @AllowedParameters(implemented = [QP.TYPE], notImplemented = [QP.LOCAL, QP.VIA])
         @RequestParam queryParams: MultiValueMap<String, String>
     ): ResponseEntity<*> = either {
         val (body, contexts) =
             extractPayloadAndContexts(requestBody, httpHeaders, applicationProperties.contexts.core).bind()
+        checkLocalEntityTypes(entityId, queryParams, contexts).bind()
         val expandedAttributes = expandAttributes(normalizeEntityFragment(body), contexts)
 
         val updateResult = entityService.updateAttributes(entityId, expandedAttributes).bind()
@@ -528,12 +549,13 @@ class EntityHandler(
         @PathVariable entityId: URI,
         @PathVariable attrId: String,
         @RequestBody requestBody: Mono<String>,
-        @AllowedParameters(implemented = [], notImplemented = [QP.LOCAL, QP.VIA])
+        @AllowedParameters(implemented = [QP.TYPE], notImplemented = [QP.LOCAL, QP.VIA])
         @RequestParam queryParams: MultiValueMap<String, String>
     ): ResponseEntity<*> = either {
         // We expect an NGSI-LD Attribute Fragment which should be a JSON-LD Object (see TS 104 175 §5.4.2)
         val (body, contexts) =
             extractPayloadAndContexts(requestBody, httpHeaders, applicationProperties.contexts.core).bind()
+        checkLocalEntityTypes(entityId, queryParams, contexts).bind()
 
         val expandedAttribute = expandAttribute(attrId, body, contexts)
 
@@ -558,8 +580,8 @@ class EntityHandler(
         @PathVariable entityId: URI,
         @PathVariable attrId: String,
         @AllowedParameters(
-            implemented = [QP.DELETE_ALL, QP.DATASET_ID],
-            notImplemented = [QP.LOCAL, QP.TYPE, QP.VIA]
+            implemented = [QP.DELETE_ALL, QP.DATASET_ID, QP.TYPE],
+            notImplemented = [QP.LOCAL, QP.VIA]
         )
         @RequestParam queryParams: MultiValueMap<String, String>
     ): ResponseEntity<*> = either {
@@ -567,6 +589,7 @@ class EntityHandler(
         val datasetId = queryParams.getFirst(QueryParameter.DATASET_ID.key)?.toUri()
 
         val contexts = getContextFromLinkHeaderOrDefault(httpHeaders, applicationProperties.contexts.core).bind()
+        checkLocalEntityTypes(entityId, queryParams, contexts).bind()
         val expandedAttrId = expandJsonLdTerm(attrId, contexts)
 
         entityService.deleteAttribute(
@@ -591,11 +614,12 @@ class EntityHandler(
         @PathVariable entityId: URI,
         @PathVariable attrId: String,
         @RequestBody requestBody: Mono<String>,
-        @AllowedParameters(implemented = [], notImplemented = [QP.LOCAL, QP.VIA])
+        @AllowedParameters(implemented = [QP.TYPE], notImplemented = [QP.LOCAL, QP.VIA])
         @RequestParam queryParams: MultiValueMap<String, String>
     ): ResponseEntity<*> = either {
         val (body, contexts) =
             extractPayloadAndContexts(requestBody, httpHeaders, applicationProperties.contexts.core).bind()
+        checkLocalEntityTypes(entityId, queryParams, contexts).bind()
 
         val expandedAttribute = expandAttribute(attrId, normalizeAttributeFragment(body), contexts)
 
@@ -700,6 +724,15 @@ class EntityHandler(
         { it.toErrorResponse() },
         { it }
     )
+
+    private suspend fun checkLocalEntityTypes(
+        entityId: URI,
+        queryParams: MultiValueMap<String, String>,
+        contexts: List<String>
+    ): Either<APIException, Unit> = either {
+        parseTypeSelection(queryParams.getFirst(QP.TYPE.key), contexts).bind()
+            ?.let { entityQueryService.checkEntityTypes(entityId, it).bind() }
+    }
 
     private data class RetrievedAttribute(
         val fragment: CompactedAttributeInstance,

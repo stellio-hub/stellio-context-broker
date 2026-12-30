@@ -28,6 +28,7 @@ upgrade guide (see [General notes](upgrading_general_notes.md)).
 
 | Stellio     | Default image   | Supported PostgreSQL | Minimum TimescaleDB | Minimum PostGIS |
 |-------------|-----------------|----------------------|---------------------|-----------------|
+| 2.41.x      | `18-2.32.3-3.7` | 16 (1), 17, 18       | 2.26.4              | 3.6             |
 | 2.39.x      | `18-2.31.0-3.7` | 16 (1), 17, 18       | 2.26.4              | 3.6             |
 | 2.38.x      | `18-2.29.2-3.6` | 16, 17, 18           | 2.26.4              | 3.6             |
 | 2.37.x      | `18-2.29.2-3.6` | 16, 17, 18           | 2.26.4              | 3.6             |
@@ -47,6 +48,7 @@ The following images are published for the PostgreSQL versions supported by the 
 
 | PostgreSQL | Image           | TimescaleDB | PostGIS | Note                       |
 |------------|-----------------|-------------|---------|----------------------------|
+| 18         | `18-2.32.3-3.7` | 2.32.3      | 3.7     | Default image since 2.41.0 |
 | 18         | `18-2.31.0-3.7` | 2.31.0      | 3.7     | Default image since 2.39.0 |
 | 16         | `16-2.31.0-3.7` | 2.31.0      | 3.7     |                            |
 

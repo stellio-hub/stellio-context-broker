@@ -7,6 +7,7 @@ import arrow.core.raise.catch
 import arrow.core.right
 import com.egm.stellio.search.csr.model.CSRFilters
 import com.egm.stellio.search.csr.model.ContextSourceRegistration
+import com.egm.stellio.search.csr.model.EntityInfo
 import com.egm.stellio.search.csr.model.EntityInfo.Companion.addFilterForEntityInfo
 import com.egm.stellio.search.csr.model.Mode
 import com.egm.stellio.search.csr.model.Operation
@@ -22,7 +23,6 @@ import com.egm.stellio.shared.model.ErrorType
 import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.GatewayTimeoutException
-import com.egm.stellio.shared.model.NGSILD_ALL_ENTITIES
 import com.egm.stellio.shared.queryparameter.QP
 import com.egm.stellio.shared.util.DataTypes.deserializeAs
 import com.egm.stellio.shared.util.ErrorMessages.Csr.CONTEXT_SOURCE_MULTISTATUS_MESSAGE
@@ -106,10 +106,11 @@ class DistributedEntityProvisionService(
         matchingCSR.filter { it.mode != Mode.AUXILIARY }
             .forEach { csr ->
                 val entityInfo = csr.information.first().entities
+                val csrEntityIds = entityInfo?.first().forwardedEntityIds(entitiesQuery.ids)
                 if (entitiesQuery.idPattern != null && entityInfo?.any { it.idPattern != null } == true)
-                    result.addEither(
+                    result.addEitherForEntityIds(
                         ConflictException(CSR_IDPATTERN_CONFLICT_MESSAGE).left(),
-                        NGSILD_ALL_ENTITIES,
+                        csrEntityIds,
                         csr.id
                     )
                 else {
@@ -139,19 +140,25 @@ class DistributedEntityProvisionService(
                     }
 
                     sendDistributedPurgeOperation(httpHeaders, csr, newParams).fold({
-                        result.addEither(it.left(), NGSILD_ALL_ENTITIES, csr.id)
+                        result.addEitherForEntityIds(it.left(), csrEntityIds, csr.id)
                     }, {
                         if (it.second == HttpStatus.MULTI_STATUS)
                             deserializeAs<BatchOperationResult>(it.first!!).errors.forEach { error ->
                                 result.errors += error
                             }
-                        else result.addEither(Unit.right(), NGSILD_ALL_ENTITIES, csr.id)
+                        else result.addEitherForEntityIds(Unit.right(), csrEntityIds, csr.id)
                     })
                 }
             }
 
         return result.right()
     }
+
+    // the ids actually sent to the Context Source, see EntityInfo.addFilterForEntityInfo
+    private fun EntityInfo?.forwardedEntityIds(requestedIds: Set<URI>): Set<URI> =
+        this?.id?.let { setOf(it) }
+            ?: this?.idPattern?.toRegex()?.let { regex -> requestedIds.filter { regex.matches(it.toString()) }.toSet() }
+            ?: requestedIds
 
     suspend fun distributeCreateEntity(
         entity: ExpandedEntity,

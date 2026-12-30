@@ -3,6 +3,7 @@ package com.egm.stellio.search.entity.web
 import arrow.core.Either
 import com.egm.stellio.shared.model.APIException
 import com.egm.stellio.shared.model.ExpandedEntity
+import com.egm.stellio.shared.model.NGSILD_ALL_ENTITIES
 import com.egm.stellio.shared.model.NGSILD_LOCAL
 import com.egm.stellio.shared.model.NgsiLdEntity
 import com.egm.stellio.shared.model.toErrorResponse
@@ -35,6 +36,19 @@ data class BatchOperationResult(
     fun addEither(either: Either<APIException, *>, entityId: URI, csrId: URI? = null) {
         either.fold(
             { this.errors.add(BatchEntityError(entityId, it.toProblemDetail(), csrId)) },
+            { this.success.add(csrId ?: NGSILD_LOCAL) }
+        )
+    }
+
+    // for operations on a set of entities (e.g. Purge Entities): one error per requested id,
+    // or a single one with urn:ngsi-ld:* when the entities are not selected by their ids
+    fun addEitherForEntityIds(either: Either<APIException, *>, entityIds: Set<URI>, csrId: URI? = null) {
+        either.fold(
+            { error ->
+                entityIds.ifEmpty { setOf(NGSILD_ALL_ENTITIES) }.forEach {
+                    this.errors.add(BatchEntityError(it, error.toProblemDetail(), csrId))
+                }
+            },
             { this.success.add(csrId ?: NGSILD_LOCAL) }
         )
     }

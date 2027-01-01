@@ -10,6 +10,13 @@ To develop on a specific service, you can use the provided `docker-compose.yml` 
 docker compose -f docker-compose-dependencies.yml up -d
 ```
 
+To run the [NGSI-LD Test Suite](https://forge.etsi.org/rep/cim/ngsi-ld-test-suite) against your local environment, use this
+command instead. It also installs the collations needed by some of the Test Cases:
+
+```shell
+docker compose -f docker-compose-dependencies.yml -f docker-compose-test-suite.yml up -d
+```
+
 Then, from the root directory, launch the service:
 
 ```shell

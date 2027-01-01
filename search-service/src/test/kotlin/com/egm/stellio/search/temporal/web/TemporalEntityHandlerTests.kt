@@ -19,6 +19,7 @@ import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.APIC_HEADER_LINK
 import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidCollationMessage
 import com.egm.stellio.shared.util.ErrorMessages.Temporal.ORDER_BY_ONLY_ON_ID_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.Temporal.attributeOrInstanceNotFoundMessage
 import com.egm.stellio.shared.util.JsonLdUtils
@@ -667,6 +668,25 @@ class TemporalEntityHandlerTests : TemporalEntityHandlerTestCommon() {
                 {
                     "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
                     "title": "$ORDER_BY_ONLY_ON_ID_MESSAGE"
+                }
+                """
+            )
+    }
+
+    @Test
+    fun `query temporal entities should return a 400 if the collation is invalid`() {
+        webClient.get()
+            .uri(
+                "/ngsi-ld/v1/temporal/entities?type=Beehive&timerel=after&timeAt=2019-10-17T07:31:39Z" +
+                    "&orderBy=id&collation=!invalid!&local=true"
+            )
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().json(
+                """
+                {
+                    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData",
+                    "title": "${invalidCollationMessage("!invalid!")}"
                 }
                 """
             )

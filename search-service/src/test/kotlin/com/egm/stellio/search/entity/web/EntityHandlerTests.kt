@@ -54,6 +54,7 @@ import com.egm.stellio.shared.util.ErrorMessages.Entity.entityOrAttrsNotFoundMes
 import com.egm.stellio.shared.util.ErrorMessages.HttpRequest.UNKNOWN_PATH_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.FLAT_JOIN_NOT_ALLOWED_ON_ATTRIBUTE_MESSAGE
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.ORDER_BY_WITH_MATCHING_CSR_MESSAGE
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidCollationMessage
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.INCOMING_TERM
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE
@@ -1653,6 +1654,35 @@ class EntityHandlerTests {
             .expectBody().json("[]")
 
         coVerify(exactly = 0) { distributedEntityConsumptionService.hasMatchingCSRsForQuery(any()) }
+    }
+
+    @Test
+    fun `get entities should order the entities with the requested collation`() {
+        initializeQueryEntitiesMocks()
+        coEvery {
+            entityQueryService.queryEntities(any())
+        } returns Pair(emptyList<ExpandedEntity>(), 0).right()
+
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&orderBy=id&collation=sv&local=true")
+            .exchange()
+            .expectStatus().isOk
+
+        coVerify {
+            entityQueryService.queryEntities(match { it.ordering.collation?.tag == "sv" })
+        }
+    }
+
+    @Test
+    fun `get entities should return 400 if the collation is invalid`() {
+        webClient.get()
+            .uri("/ngsi-ld/v1/entities?type=BeeHive&collation=!invalid!&local=true")
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.BAD_REQUEST_DATA.type.toString())
+            .jsonPath("$.title").isEqualTo(invalidCollationMessage("!invalid!"))
+
+        coVerify(exactly = 0) { entityQueryService.queryEntities(any()) }
     }
 
     @Test

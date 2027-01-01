@@ -7,6 +7,7 @@ import arrow.core.raise.either
 import arrow.core.right
 import com.egm.stellio.search.authorization.permission.service.AuthorizationService
 import com.egm.stellio.search.authorization.permission.service.WithAndFilter
+import com.egm.stellio.search.common.model.Collation
 import com.egm.stellio.search.common.util.allToMappedList
 import com.egm.stellio.search.common.util.oneToResult
 import com.egm.stellio.search.common.util.toUri
@@ -17,9 +18,11 @@ import com.egm.stellio.search.entity.model.EntitiesQueryFromPost
 import com.egm.stellio.search.entity.model.Entity
 import com.egm.stellio.search.entity.util.rowToEntity
 import com.egm.stellio.shared.model.APIException
+import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.unavailableCollationMessage
 import com.egm.stellio.shared.util.buildQQuery
 import com.egm.stellio.shared.util.buildScopeQQuery
 import com.egm.stellio.shared.util.buildTypeQuery
@@ -51,6 +54,7 @@ class EntityQueryService(
     suspend fun queryEntities(
         entitiesQuery: EntitiesQuery
     ): Either<APIException, Pair<List<ExpandedEntity>, Int>> = either {
+        entitiesQuery.ordering.collation?.let { checkCollation(it).bind() }
         val accessRightWithAndFilter = authorizationService.getAccessRightWithClauseAndFilter()
 
         val entitiesIds = queryEntities(entitiesQuery, accessRightWithAndFilter)
@@ -64,6 +68,12 @@ class EntityQueryService(
 
         Pair(entitiesPayloads, count).right().bind()
     }
+
+    suspend fun checkCollation(collation: Collation): Either<APIException, Unit> =
+        databaseClient
+            .sql("SELECT collname FROM pg_collation WHERE collname = :name AND pg_collation_is_visible(oid)")
+            .bind("name", collation.sqlName)
+            .oneToResult(BadRequestDataException(unavailableCollationMessage(collation.tag))) { }
 
     suspend fun queryEntities(
         entitiesQuery: EntitiesQuery,

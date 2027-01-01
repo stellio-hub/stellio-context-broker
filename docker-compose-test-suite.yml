@@ -1,0 +1,18 @@
+# Adds what the NGSI-LD Test Suite needs to the dependencies:
+# docker compose -f docker-compose-dependencies.yml -f docker-compose-test-suite.yml up -d
+services:
+  postgres:
+    environment:
+      # by default, it is /docker-entrypoint-initdb.d, whose files would be chowned, which fails as they are read-only
+      - SCRIPTS_LOCKFILE_DIR=/settings
+    configs:
+      - source: collations
+        target: /docker-entrypoint-initdb.d/collations.sql
+
+configs:
+  # run on the first database (stellio_search) each time the container is created
+  collations:
+    content: |
+      CREATE COLLATION IF NOT EXISTS public."und-u-kn-x-icu" (provider = icu, locale = 'und-u-kn', deterministic = false);
+      CREATE COLLATION IF NOT EXISTS public."und-u-kf-upper-x-icu" (provider = icu, locale = 'und-u-kf-upper', deterministic = false);
+      CREATE COLLATION IF NOT EXISTS public."de-u-co-phonebk-x-icu" (provider = icu, locale = 'de-u-co-phonebk', deterministic = false);

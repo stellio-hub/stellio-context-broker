@@ -7,6 +7,7 @@ import com.egm.stellio.shared.model.JSONLD_VALUE_KW
 import com.egm.stellio.shared.model.NGSILD_CREATED_AT_IRI
 import com.egm.stellio.shared.model.NGSILD_DATASET_ID_IRI
 import com.egm.stellio.shared.model.NGSILD_DELETED_AT_IRI
+import com.egm.stellio.shared.model.NGSILD_ID_TERM
 import com.egm.stellio.shared.model.NGSILD_JSONPROPERTY_JSON
 import com.egm.stellio.shared.model.NGSILD_LANGUAGEPROPERTY_LANGUAGEMAP
 import com.egm.stellio.shared.model.NGSILD_LISTPROPERTY_VALUE_LIST
@@ -70,7 +71,7 @@ data class AttributePath(
         return when {
             // id and type are only used for entity ordering (not applicable for q queries)
             term == "id" -> """$."$JSONLD_ID_KW""""
-            term == "type" -> """$."@type""""
+            term == "type" -> """$."@type"[*]"""
             mainPath.last() == NGSILD_MODIFIED_AT_IRI ||
                 mainPath.last() == NGSILD_CREATED_AT_IRI ||
                 mainPath.last() == NGSILD_DELETED_AT_IRI ||
@@ -150,17 +151,25 @@ data class AttributePath(
         return """$.$mainPathString"""
     }
 
-    fun buildSqlOrderClause() = """
-        jsonb_path_query_array(
-            entity_payload.payload,
-            '${buildJsonBPropertyPath()}'
-        )
-         ||
-        jsonb_path_query_array(
-            entity_payload.payload,
-            '${buildJsonBRelationshipPath()}'
-        )
-    """.trimIndent()
+    /**
+     * The strings are ordered with the given collation, which can't be applied to jsonb. They are left out of the
+     * second key, otherwise two strings that are equal for the collation would be ordered by their bytes.
+     */
+    fun buildSqlOrderKeys(collation: String): List<String> =
+        if (term == NGSILD_ID_TERM)
+            listOf("""entity_payload.entity_id COLLATE "$collation"""")
+        else {
+            val values = """
+                jsonb_path_query_array(entity_payload.payload, '${buildJsonBPropertyPath()}')
+                || jsonb_path_query_array(entity_payload.payload, '${buildJsonBRelationshipPath()}')
+            """.trimIndent()
+            val strings = """jsonb_path_query_array($values, 'strict $[*] ? (@.type() == "string")')"""
+            val others = """jsonb_path_query_array($values, 'strict $[*] ? (@.type() != "string")')"""
+            listOf(
+                """NULLIF(ARRAY(SELECT jsonb_array_elements_text($strings)), '{}') COLLATE "$collation"""",
+                "NULLIF($others, '[]'::jsonb)"
+            )
+        }
 
     // forLanguageTag silently drops the ill-formed part of a tag (e.g. en-'x becomes en) and canonicalizes legacy
     // RFC 5646 tags (e.g. i-klingon becomes tlh), so the syntax is checked on the raw tag, which is embedded in SQL

@@ -86,8 +86,9 @@ fun composeEntitiesQueryFromGet(
         queryParams.getFirst(QueryParameter.CONTAINED_BY.key)
     ).bind()
 
-    val ordering = OrderingParams.fromUnparsedOrderBy(
+    val ordering = OrderingParams.fromUnparsedParams(
         queryParams.getFirst(QueryParameter.ORDER_BY.key)?.split(','),
+        queryParams.getFirst(QueryParameter.COLLATION.key),
         contexts
     ).bind()
     val jsonKeys = parseQueryParameter(queryParams.getFirst(QueryParameter.JSON_KEYS.key))
@@ -198,8 +199,9 @@ fun composeEntitiesQueryFromPost(
         defaultPagination.limitMax
     ).bind()
 
-    val ordering = OrderingParams.fromUnparsedOrderBy(
+    val ordering = OrderingParams.fromUnparsedParams(
         query.ordering?.orderBy,
+        query.ordering?.collation,
         contexts
     ).bind()
     val jsonKeys = query.jsonKeys.orEmpty().toSet()

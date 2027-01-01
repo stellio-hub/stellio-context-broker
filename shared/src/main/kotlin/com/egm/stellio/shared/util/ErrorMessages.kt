@@ -407,6 +407,9 @@ object ErrorMessages {
             "'$rawStatus' is not a valid value for the executionStatus query parameter"
         fun invalidOrderingDirectionMessage(direction: String) =
             "'$direction' is not a valid ordering direction parameter"
+        fun invalidCollationMessage(collation: String) = "'$collation' is not a valid ICU collation"
+        fun unavailableCollationMessage(collation: String) =
+            "The collation '$collation' is not available in the database"
 
         const val ENTITY_CORE_MEMBERS_IN_ATTRS_MESSAGE = "Entity core members cannot be present in 'attrs' parameter"
 

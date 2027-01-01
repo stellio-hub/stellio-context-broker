@@ -24,6 +24,7 @@ import com.egm.stellio.shared.util.ErrorMessages.BatchOperation.CANNOT_DESERIALI
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityAlreadyExistsMessage
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
 import com.egm.stellio.shared.util.ErrorMessages.Json.invalidJsonDocumentMessage
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidCollationMessage
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE
 import com.egm.stellio.shared.util.MOCK_USER_SUB
 import com.egm.stellio.shared.util.loadAndExpandSampleData
@@ -891,5 +892,52 @@ class EntityOperationHandlerTests {
                 }
                 """.trimIndent()
             )
+    }
+
+    @Test
+    fun `query entities should return 400 if the collation is invalid`() {
+        webClient.post()
+            .uri("/ngsi-ld/v1/entityOperations/query")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(
+                """
+                {
+                    "type": "Query",
+                    "entities": [{"type": "BeeHive"}],
+                    "ordering": {"orderBy": "id", "collation": "!invalid!"}
+                }
+                """.trimIndent()
+            )
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.BAD_REQUEST_DATA.type.toString())
+            .jsonPath("$.title").isEqualTo(invalidCollationMessage("!invalid!"))
+    }
+
+    @Test
+    fun `query entities should order the entities with the requested collation`() {
+        coEvery { entityQueryService.queryEntities(any()) } returns Pair(emptyList<ExpandedEntity>(), 0).right()
+        coEvery {
+            linkedEntityService.processLinkedEntities(any<List<CompactedEntity>>(), any(), any())
+        } returns (emptyList<CompactedEntity>() to emptyList<NGSILDWarning>()).right()
+
+        webClient.post()
+            .uri("/ngsi-ld/v1/entityOperations/query")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(
+                """
+                {
+                    "type": "Query",
+                    "entities": [{"type": "BeeHive"}],
+                    "ordering": {"orderBy": "id", "collation": "sv"}
+                }
+                """.trimIndent()
+            )
+            .exchange()
+            .expectStatus().isOk
+
+        coVerify {
+            entityQueryService.queryEntities(match { it.ordering.collation?.tag == "sv" })
+        }
     }
 }

@@ -13,15 +13,14 @@ data class OrderBy(
     val attributePath: AttributePath
 ) {
 
-    fun buildSql(): String {
-        val attributeSql = attributePath.buildSqlOrderClause()
+    fun buildSql(collation: String): String {
         val directionSql = when (direction) {
             Direction.ASC -> "ASC"
             Direction.DESC -> "DESC"
             Direction.DIST_ASC -> "ASC"
             Direction.DIST_DESC -> "DESC"
         }
-        return "NULLIF($attributeSql, '[]'::jsonb)  $directionSql NULLS LAST"
+        return attributePath.buildSqlOrderKeys(collation).joinToString(", ") { "$it $directionSql NULLS LAST" }
     }
     companion object {
         fun fromParam(

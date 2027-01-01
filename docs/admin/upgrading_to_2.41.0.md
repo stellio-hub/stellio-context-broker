@@ -14,3 +14,26 @@ returns a 400 `BadRequestData` error.
 For any other attribute, the trailing path is now always read as a list of JSON member names. Previous versions read
 a bracketed language tag as a language for any LanguageProperty: queries such as `street[fr]=="Grand Place"` have to
 add `langProperties=street` to keep matching.
+
+## Ordering of the entities
+
+Strings and ids are now ordered with the ICU root collation, as required by ETSI TS 104 175 V1.2.1, clause 7.6.2.1.
+Previous versions compared their bytes: for instance, `Zebra` came before `apple`, it now comes after it.
+
+This has a cost for the queries having an `orderBy` on an attribute, with or without the `collation` parameter. It grows
+with the number of entities matching the query, whatever the page size, as they all have to be sorted: about 1 ms more
+per 1,000 matching entities in our measures, for instance 240 ms instead of 40 ms for 200,000 small entities. Ordering
+by `id` is much less affected, and queries without `orderBy` are not affected.
+
+Stellio now also supports the `collation` parameter, as a URL parameter in Query Entities and Query Temporal Evolution
+of Entities, and as a member of `ordering` in a query sent with POST. Its value is a language tag, such as `sv` or
+`und-u-kn`. A collation that is not valid, or not available in the database, returns a 400 `BadRequestData` error.
+
+The collations shipped with PostgreSQL (one per language or region, such as `sv`, `de` or `fr-CA`) are available without
+any configuration. Any other one, for instance with options such as `und-u-kn` (digits ordered by their numeric value),
+has to be created beforehand by an administrator, in the schema of each tenant that needs it (`public` for the default
+tenant). Its name has to be the language tag followed by `-x-icu`:
+
+```sql
+CREATE COLLATION public."und-u-kn-x-icu" (provider = icu, locale = 'und-u-kn', deterministic = false);
+```

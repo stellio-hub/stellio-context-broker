@@ -147,12 +147,12 @@ class TemporalEntityHandler(
                 QP.OPTIONS, QP.FORMAT, QP.COUNT, QP.OFFSET, QP.LIMIT, QP.ID, QP.TYPE, QP.ID_PATTERN, QP.ATTRS, QP.Q,
                 QP.GEOMETRY, QP.GEOREL, QP.COORDINATES, QP.GEOPROPERTY, QP.TIMEPROPERTY, QP.TIMEREL, QP.TIMEAT,
                 QP.ENDTIMEAT, QP.LASTN, QP.FIRSTN, QP.OFFSETN, QP.LANG, QP.AGGRMETHODS, QP.AGGRPERIODDURATION,
-                QP.SCOPEQ, QP.DATASET_ID,
+                QP.SCOPEQ, QP.DATASET_ID, QP.COLLATION,
                 QP.PICK, QP.OMIT, QP.ORDER_BY, QP.LOCAL, QP.JSON_KEYS, QP.EXPAND_VALUES, QP.LANG_PROPERTIES
             ],
             notImplemented = [
                 QP.VIA, QP.CSF,
-                QP.COLLATION, QP.ORDER_FROM, QP.ORDER_GEOMETRY
+                QP.ORDER_FROM, QP.ORDER_GEOMETRY
             ]
         )
         @RequestParam queryParams: MultiValueMap<String, String>

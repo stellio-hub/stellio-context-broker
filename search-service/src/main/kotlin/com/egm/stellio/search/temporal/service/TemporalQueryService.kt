@@ -120,6 +120,7 @@ class TemporalQueryService(
     suspend fun queryTemporalEntities(
         temporalEntitiesQuery: TemporalEntitiesQuery
     ): Either<APIException, Triple<List<ExpandedEntity>, Int, Boolean>> = either {
+        temporalEntitiesQuery.entitiesQuery.ordering.collation?.let { entityQueryService.checkCollation(it).bind() }
         val accessRightWithAndFilter = authorizationService.getAccessRightWithClauseAndFilter()
         val entitiesIds = entityQueryService.queryEntities(
             temporalEntitiesQuery.entitiesQuery,
@@ -136,8 +137,7 @@ class TemporalQueryService(
         if (entitiesIds.isEmpty())
             return@either Triple(emptyList(), count, false)
 
-        val pick = temporalEntitiesQuery.expandedPickOmitAttributes.first
-        val omit = temporalEntitiesQuery.expandedPickOmitAttributes.second
+        val (pick, omit) = temporalEntitiesQuery.expandedPickOmitAttributes
         val attributes = entityAttributeService.getForEntities(
             entitiesIds,
             temporalEntitiesQuery.entitiesQuery.attrs.plus(pick),

@@ -3,6 +3,7 @@ package com.egm.stellio.search.temporal.service
 import arrow.core.left
 import arrow.core.right
 import com.egm.stellio.search.authorization.permission.service.AuthorizationService
+import com.egm.stellio.search.common.model.OrderingParams
 import com.egm.stellio.search.entity.model.Attribute
 import com.egm.stellio.search.entity.model.EntitiesQueryFromGet
 import com.egm.stellio.search.entity.service.EntityAttributeService
@@ -23,6 +24,7 @@ import com.egm.stellio.search.temporal.model.TemporalQuery
 import com.egm.stellio.search.temporal.util.TemporalRepresentation
 import com.egm.stellio.shared.config.ApplicationProperties
 import com.egm.stellio.shared.model.AttributeProjection
+import com.egm.stellio.shared.model.BadRequestDataException
 import com.egm.stellio.shared.model.NGSILD_CREATED_AT_TERM
 import com.egm.stellio.shared.model.ResourceNotFoundException
 import com.egm.stellio.shared.queryparameter.PaginationQuery
@@ -32,11 +34,13 @@ import com.egm.stellio.shared.util.AUTHZ_TEST_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.AUTHZ_TEST_CONTEXT
 import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.ErrorMessages.Entity.entityNotFoundMessage
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.unavailableCollationMessage
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.NGSILD_TEST_CORE_CONTEXT
 import com.egm.stellio.shared.util.OUTGOING_IRI
 import com.egm.stellio.shared.util.loadSampleData
 import com.egm.stellio.shared.util.ngsiLdDateTime
+import com.egm.stellio.shared.util.shouldFailWith
 import com.egm.stellio.shared.util.shouldSucceed
 import com.egm.stellio.shared.util.shouldSucceedAndResult
 import com.egm.stellio.shared.util.toUri
@@ -420,6 +424,29 @@ class TemporalQueryServiceTests {
             entityAttributeService.getForEntities(any(), any(), any(), any())
         } returns listOf(attribute)
         coEvery { entityQueryService.retrieve(any<URI>(), false) } returns gimmeEntityPayload().right()
+    }
+
+    @Test
+    fun `queryTemporalEntities should fail if the collation is not available in the database`() = runTest {
+        val ordering = OrderingParams.fromUnparsedParams(listOf("id"), "und-u-kn", APIC_COMPOUND_CONTEXTS)
+            .shouldSucceedAndResult()
+        val unavailableCollation = BadRequestDataException(unavailableCollationMessage("und-u-kn"))
+        coEvery { entityQueryService.checkCollation(any()) } returns unavailableCollation.left()
+
+        temporalQueryService.queryTemporalEntities(
+            TemporalEntitiesQueryFromGet(
+                EntitiesQueryFromGet(
+                    ordering = ordering,
+                    paginationQuery = PaginationQuery(limit = 2, offset = 2),
+                    contexts = APIC_COMPOUND_CONTEXTS
+                ),
+                temporalQuery = buildDefaultTestTemporalQuery(),
+                temporalRepresentation = TemporalRepresentation.NORMALIZED,
+                withAudit = false
+            )
+        ).shouldFailWith { it == unavailableCollation }
+
+        coVerify(exactly = 0) { entityQueryService.queryEntities(any(), any(), any()) }
     }
 
     @Test

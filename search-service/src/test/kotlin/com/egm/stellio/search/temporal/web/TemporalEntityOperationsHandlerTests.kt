@@ -9,6 +9,7 @@ import com.egm.stellio.search.temporal.model.TemporalQuery
 import com.egm.stellio.search.temporal.service.TemporalQueryService
 import com.egm.stellio.search.temporal.util.TemporalRepresentation
 import com.egm.stellio.shared.config.ApplicationProperties
+import com.egm.stellio.shared.model.ErrorType
 import com.egm.stellio.shared.model.ExpandedEntity
 import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIARY_TERM
@@ -16,6 +17,7 @@ import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXT
 import com.egm.stellio.shared.util.APIC_HEADER_LINK
 import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.BEEHIVE_TERM
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidCollationMessage
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.JSON_LD_MEDIA_TYPE
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
@@ -422,5 +424,53 @@ class TemporalEntityOperationsHandlerTests {
             .exchange()
             .expectStatus().isOk
             .expectBody().json("[]")
+    }
+
+    @Test
+    fun `query temporal entities should return 400 if the collation is invalid`() {
+        webClient.post()
+            .uri("/ngsi-ld/v1/temporal/entityOperations/query")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(
+                """
+                {
+                    "type": "Query",
+                    "entities": [{"type": "BeeHive"}],
+                    "temporalQ": {"timerel": "after", "timeAt": "2019-10-17T07:31:39Z"},
+                    "ordering": {"orderBy": "id", "collation": "!invalid!"}
+                }
+                """.trimIndent()
+            )
+            .exchange()
+            .expectStatus().isBadRequest
+            .expectBody().jsonPath("$.type").isEqualTo(ErrorType.BAD_REQUEST_DATA.type.toString())
+            .jsonPath("$.title").isEqualTo(invalidCollationMessage("!invalid!"))
+    }
+
+    @Test
+    fun `query temporal entities should order the entities with the requested collation`() {
+        coEvery {
+            temporalQueryService.queryTemporalEntities(any())
+        } returns Triple(emptyList<ExpandedEntity>(), 0, false).right()
+
+        webClient.post()
+            .uri("/ngsi-ld/v1/temporal/entityOperations/query")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(
+                """
+                {
+                    "type": "Query",
+                    "entities": [{"type": "BeeHive"}],
+                    "temporalQ": {"timerel": "after", "timeAt": "2019-10-17T07:31:39Z"},
+                    "ordering": {"orderBy": "id", "collation": "sv"}
+                }
+                """.trimIndent()
+            )
+            .exchange()
+            .expectStatus().isOk
+
+        coVerify {
+            temporalQueryService.queryTemporalEntities(match { it.entitiesQuery.ordering.collation?.tag == "sv" })
+        }
     }
 }

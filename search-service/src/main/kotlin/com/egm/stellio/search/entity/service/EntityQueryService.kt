@@ -92,6 +92,8 @@ class EntityQueryService(
     ): List<URI> {
         val (adminPermissionWithClause, accessRightFilter) = accessRightWithAndFilter ?: "" to null
         val filterQuery = buildFullEntitiesFilter(entitiesQuery, accessRightFilter)
+        val selectedColumns =
+            listOf("entity_payload.entity_id", "entity_payload.created_at") + entitiesQuery.ordering.toSqlKeys()
         val orderBy = entitiesQuery.ordering.toSQL()
         val limit = entitiesQuery.paginationQuery.limit
 
@@ -99,14 +101,17 @@ class EntityQueryService(
             """
             $adminPermissionWithClause
             
-            SELECT entity_payload.entity_id
-            FROM entity_payload
-            LEFT JOIN temporal_entity_attribute tea
-            ON tea.entity_id = entity_payload.entity_id 
-                ${if (excludeDeleted) " AND tea.deleted_at is null " else ""}
-            WHERE $filterQuery
-            ${if (excludeDeleted) " AND entity_payload.deleted_at is null " else ""}
-            GROUP BY entity_payload.entity_id
+            SELECT entity_id
+            FROM (
+                SELECT ${selectedColumns.joinToString(", ")}
+                FROM entity_payload
+                LEFT JOIN temporal_entity_attribute tea
+                ON tea.entity_id = entity_payload.entity_id 
+                    ${if (excludeDeleted) " AND tea.deleted_at is null " else ""}
+                WHERE $filterQuery
+                ${if (excludeDeleted) " AND entity_payload.deleted_at is null " else ""}
+                GROUP BY entity_payload.entity_id
+            ) AS entities
             ORDER BY $orderBy
             ${if (limit == -1) "LIMIT ALL" else "LIMIT $limit"}
             OFFSET :offset   

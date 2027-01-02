@@ -86,14 +86,16 @@ fun composeEntitiesQueryFromGet(
         queryParams.getFirst(QueryParameter.CONTAINED_BY.key)
     ).bind()
 
-    val ordering = OrderingParams.fromUnparsedParams(
-        queryParams.getFirst(QueryParameter.ORDER_BY.key)?.split(','),
-        queryParams.getFirst(QueryParameter.COLLATION.key),
-        contexts
-    ).bind()
     val jsonKeys = parseQueryParameter(queryParams.getFirst(QueryParameter.JSON_KEYS.key))
     val expandValues = parseQueryParameter(queryParams.getFirst(QueryParameter.EXPAND_VALUES.key))
     val langProperties = parseQueryParameter(queryParams.getFirst(QueryParameter.LANG_PROPERTIES.key))
+    val ordering = OrderingParams.fromUnparsedParams(
+        queryParams.getFirst(QueryParameter.ORDER_BY.key)?.split(','),
+        queryParams.getFirst(QueryParameter.COLLATION.key),
+        contexts,
+        jsonKeys,
+        langProperties
+    ).bind()
     q?.checkLanguageTags(langProperties, contexts)?.bind()
 
     EntitiesQueryFromGet(
@@ -199,12 +201,14 @@ fun composeEntitiesQueryFromPost(
         defaultPagination.limitMax
     ).bind()
 
+    val jsonKeys = query.jsonKeys.orEmpty().toSet()
     val ordering = OrderingParams.fromUnparsedParams(
         query.ordering?.orderBy,
         query.ordering?.collation,
-        contexts
+        contexts,
+        jsonKeys,
+        langProperties
     ).bind()
-    val jsonKeys = query.jsonKeys.orEmpty().toSet()
     val expandValues = query.expandValues.orEmpty().toSet()
     // too wide query (TS 104 175 §10.4.3.4)
     ensure(!entitySelectors.isNullOrEmpty() || attrs.isNotEmpty() || q != null || geoQuery != null || local) {

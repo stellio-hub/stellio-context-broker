@@ -20,10 +20,25 @@ add `langProperties=street` to keep matching.
 Strings and ids are now ordered with the ICU root collation, as required by ETSI TS 104 175 V1.2.1, clause 7.6.2.1.
 Previous versions compared their bytes: for instance, `Zebra` came before `apple`, it now comes after it.
 
+All the types of attributes can now be used in `orderBy`. Previous versions only ordered by the values of the Properties
+and the objects of the Relationships: entities with any other type of attribute were returned last, in no defined order.
+
+When the values have different datatypes, they are ordered as required by ETSI TS 104 175 V1.2.1, clause 7.6.2.2:
+numbers, strings, objects, arrays, booleans, times, dates, datetimes. `desc` also reverses the order of the datatypes.
+Null values, then entities without the attribute, always come last. In detail:
+
+- for an attribute with several instances (different `datasetId`s), only the first stored one is compared;
+- a LanguageProperty is ordered by the first stored string of its `languageMap`. To order by one language, such as
+  `orderBy=street[fr]`, add `langProperties=street`;
+- arrays are ordered by their size, then by their items; the collation does not apply to the strings they contain;
+- to order by a member of a JsonProperty, such as `orderBy=address[city]`, add `jsonKeys=address`;
+- a Property whose value is an array with only one item is ordered like this item, use a ListProperty to avoid this.
+
 This has a cost for the queries having an `orderBy` on an attribute, with or without the `collation` parameter. It grows
 with the number of entities matching the query, whatever the page size, as they all have to be sorted: about 1 ms more
-per 1,000 matching entities in our measures, for instance 240 ms instead of 40 ms for 200,000 small entities. Ordering
-by `id` is much less affected, and queries without `orderBy` are not affected.
+per 1,000 matching entities and per attribute in `orderBy` in our measures with very small entities, and no extra cost
+with entities of 9 kB, as reading them takes most of the time. Ordering by `id` is much less affected, and queries
+without `orderBy` are not affected.
 
 Stellio now also supports the `collation` parameter, as a URL parameter in Query Entities and Query Temporal Evolution
 of Entities, and as a member of `ordering` in a query sent with POST. Its value is a language tag, such as `sv` or

@@ -2,12 +2,14 @@ package com.egm.stellio.shared.queryparameter
 
 import com.egm.stellio.shared.model.ExpandedTerm
 import com.egm.stellio.shared.model.JSONLD_ID_KW
+import com.egm.stellio.shared.model.JSONLD_JSON_KW
+import com.egm.stellio.shared.model.JSONLD_LANGUAGE_KW
 import com.egm.stellio.shared.model.JSONLD_NONE_KW
+import com.egm.stellio.shared.model.JSONLD_TYPE_KW
 import com.egm.stellio.shared.model.JSONLD_VALUE_KW
 import com.egm.stellio.shared.model.NGSILD_CREATED_AT_IRI
 import com.egm.stellio.shared.model.NGSILD_DATASET_ID_IRI
 import com.egm.stellio.shared.model.NGSILD_DELETED_AT_IRI
-import com.egm.stellio.shared.model.NGSILD_ID_TERM
 import com.egm.stellio.shared.model.NGSILD_JSONPROPERTY_JSON
 import com.egm.stellio.shared.model.NGSILD_LANGUAGEPROPERTY_LANGUAGEMAP
 import com.egm.stellio.shared.model.NGSILD_LISTPROPERTY_VALUE_LIST
@@ -16,6 +18,7 @@ import com.egm.stellio.shared.model.NGSILD_MODIFIED_AT_IRI
 import com.egm.stellio.shared.model.NGSILD_OBSERVED_AT_IRI
 import com.egm.stellio.shared.model.NGSILD_PROPERTY_VALUE
 import com.egm.stellio.shared.model.NGSILD_RELATIONSHIP_OBJECT
+import com.egm.stellio.shared.model.NGSILD_TYPE_TERM
 import com.egm.stellio.shared.model.NGSILD_VALUE_TYPE_IRI
 import com.egm.stellio.shared.model.NGSILD_VOCABPROPERTY_VOCAB
 import com.egm.stellio.shared.util.JsonLdUtils
@@ -69,7 +72,6 @@ data class AttributePath(
         val mainPathString = mainPath.toQuotedJsonPath()
         val trailingPathString = trailingPath.toQuotedJsonPath()
         return when {
-            // id and type are only used for entity ordering (not applicable for q queries)
             term == "id" -> """$."$JSONLD_ID_KW""""
             term == "type" -> """$."@type"[*]"""
             mainPath.last() == NGSILD_MODIFIED_AT_IRI ||
@@ -152,24 +154,36 @@ data class AttributePath(
     }
 
     /**
-     * The strings are ordered with the given collation, which can't be applied to jsonb. They are left out of the
-     * second key, otherwise two strings that are equal for the collation would be ordered by their bytes.
+     * The first instance of the attribute, or the first value targeted by the path, as expected by the
+     * entity_ordering_key SQL function.
      */
-    fun buildSqlOrderKeys(collation: String): List<String> =
-        if (term == NGSILD_ID_TERM)
-            listOf("""entity_payload.entity_id COLLATE "$collation"""")
-        else {
-            val values = """
-                jsonb_path_query_array(entity_payload.payload, '${buildJsonBPropertyPath()}')
-                || jsonb_path_query_array(entity_payload.payload, '${buildJsonBRelationshipPath()}')
-            """.trimIndent()
-            val strings = """jsonb_path_query_array($values, 'strict $[*] ? (@.type() == "string")')"""
-            val others = """jsonb_path_query_array($values, 'strict $[*] ? (@.type() != "string")')"""
-            listOf(
-                """NULLIF(ARRAY(SELECT jsonb_array_elements_text($strings)), '{}') COLLATE "$collation"""",
-                "NULLIF($others, '[]'::jsonb)"
-            )
+    fun buildSqlOrderingInstance(): String {
+        val mainPathString = mainPath.toQuotedJsonPath()
+        return when {
+            term == NGSILD_TYPE_TERM -> "entity_payload.payload -> '$JSONLD_TYPE_KW'"
+            languageTag != null -> {
+                val languageMapPath = """$.$mainPathString[*]."$NGSILD_LANGUAGEPROPERTY_LANGUAGEMAP"[*]"""
+                queryFirstSql("$languageMapPath ? (${languageCondition()})", """{"lang": "$languageTag"}""")
+            }
+            // the raw JSON value is wrapped to not be mixed up with an expanded one
+            isJsonKeysAttribute && trailingPath.isNotEmpty() ->
+                """
+                (SELECT jsonb_build_object('$JSONLD_TYPE_KW', '$JSONLD_JSON_KW', '$JSONLD_VALUE_KW', value)
+                FROM jsonb_path_query(entity_payload.payload, '${buildJsonBJsonPropertyPath()}') AS value LIMIT 1)
+                """.trimIndent()
+            trailingPath.isNotEmpty() ->
+                queryFirstSql("""$.$mainPathString."$NGSILD_PROPERTY_VALUE".${trailingPath.toQuotedJsonPath()}""")
+            else -> queryFirstSql("$.$mainPathString[*]")
         }
+    }
+
+    private fun queryFirstSql(jsonPath: String, params: String = "{}"): String =
+        "jsonb_path_query_first(entity_payload.payload, '$jsonPath', '$params')"
+
+    // in the expanded languageMap, the value of the @none key has no @language member
+    internal fun languageCondition(): String =
+        if (languageTag == JSONLD_NONE_KW) """!exists(@."$JSONLD_LANGUAGE_KW")"""
+        else """@."$JSONLD_LANGUAGE_KW" == ${"$"}lang"""
 
     // forLanguageTag silently drops the ill-formed part of a tag (e.g. en-'x becomes en) and canonicalizes legacy
     // RFC 5646 tags (e.g. i-klingon becomes tlh), so the syntax is checked on the raw tag, which is embedded in SQL

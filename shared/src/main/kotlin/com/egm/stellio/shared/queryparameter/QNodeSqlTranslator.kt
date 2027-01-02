@@ -1,8 +1,6 @@
 package com.egm.stellio.shared.queryparameter
 
 import com.egm.stellio.shared.model.ExpandedEntity
-import com.egm.stellio.shared.model.JSONLD_LANGUAGE_KW
-import com.egm.stellio.shared.model.JSONLD_NONE_KW
 import com.egm.stellio.shared.model.JSONLD_VALUE_KW
 import com.egm.stellio.shared.util.JsonLdUtils
 import com.egm.stellio.shared.util.JsonUtils.serializeObject
@@ -122,11 +120,6 @@ private fun languageTagComparisonSql(
         }
     }
 }
-
-// in the expanded languageMap, the value of the @none key has no @language member
-private fun AttributePath.languageCondition(): String =
-    if (languageTag == JSONLD_NONE_KW) """!exists(@."$JSONLD_LANGUAGE_KW")"""
-    else """@."$JSONLD_LANGUAGE_KW" == ${"$"}lang"""
 
 private fun jsonPropertyComparisonSql(
     targetExpr: String,

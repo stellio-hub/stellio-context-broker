@@ -33,13 +33,16 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate
 import org.springframework.data.r2dbc.core.delete
 import org.springframework.r2dbc.core.DatabaseClient
 import org.springframework.test.context.ActiveProfiles
+import java.util.stream.Stream
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -185,6 +188,62 @@ class EntityQueryOrderingTests : WithTimescaleContainer, WithKafkaContainer() {
         assertEquals(ids, ids.indices.flatMap { queryIds("name", null, PaginationQuery(offset = it, limit = 1)) })
     }
 
+    private val valueOfEachDatatype = mapOf(
+        "number" to """{ "type": "Property", "value": 12 }""",
+        "string" to """{ "type": "Property", "value": "12" }""",
+        "object" to """{ "type": "Property", "value": { "member": 12 } }""",
+        "array" to """{ "type": "Property", "value": [12, 13] }""",
+        "boolean" to """{ "type": "Property", "value": true }""",
+        "time" to """{ "type": "Property", "value": { "@type": "Time", "@value": "12:00:00" } }""",
+        "date" to """{ "type": "Property", "value": { "@type": "Date", "@value": "2026-01-01" } }""",
+        "datetime" to
+            """{ "type": "Property", "value": { "@type": "DateTime", "@value": "2026-01-01T12:00:00Z" } }"""
+    )
+
+    @Test
+    fun `queryEntities should apply the datatype comparison order`() = runTest {
+        val datatypes = valueOfEachDatatype.keys.toList()
+        datatypes.reversed().forEach { createEntityWithAttribute(it, valueOfEachDatatype.getValue(it)) }
+        createEntity("urn:ngsi-ld:BeeHive:missing")
+
+        assertOrder(datatypes + "missing", "attribute")
+        assertOrder(datatypes.reversed() + "missing", "attribute;desc")
+    }
+
+    @ParameterizedTest
+    @CsvSource("'1,2,null,missing',asc", "'2,1,null,missing',desc")
+    fun `queryEntities should put the null values then the missing ones last`(
+        expectedOrder: String,
+        direction: String
+    ) = runTest {
+        createEntity("urn:ngsi-ld:BeeHive:missing")
+        listOf("null" to "null", "2" to "\"b\"", "1" to "1").forEach { (id, value) ->
+            createEntityWithAttribute(
+                id,
+                """{ "type": "JsonProperty", "json": { "member": $value, "other": 1 } }"""
+            )
+        }
+
+        assertOrder(expectedOrder.split(','), "attribute[member];$direction", jsonKeys = setOf("attribute"))
+    }
+
+    @ParameterizedTest
+    @MethodSource("propertyValuesProvider", "attributeTypesProvider")
+    fun `queryEntities should order the values of`(
+        @Suppress("unused") description: String,
+        orderBy: String,
+        jsonKeys: Set<String>,
+        langProperties: Set<String>,
+        orderedValues: List<String>
+    ) = runTest {
+        // created in reverse order, for the last key (the id) to not give the expected order
+        val ids = orderedValues.indices.map { "${9 - it}" }
+        ids.zip(orderedValues).forEach { (id, value) -> createEntityWithAttribute(id, value) }
+
+        assertOrder(ids, orderBy, jsonKeys, langProperties)
+        assertOrder(ids.reversed(), "$orderBy;desc", jsonKeys, langProperties)
+    }
+
     @Test
     fun `checkCollation should accept all the ICU collations provided by PostgreSQL`() = runTest {
         val names = databaseClient.sql("SELECT collname FROM pg_collation WHERE collname LIKE '%-x-icu'")
@@ -220,6 +279,28 @@ class EntityQueryOrderingTests : WithTimescaleContainer, WithKafkaContainer() {
         createRawEntity(serializeObject(rawEntity))
     }
 
+    private suspend fun createEntityWithAttribute(id: String, attribute: String) =
+        createRawEntity(
+            """
+            {
+                "id": "urn:ngsi-ld:BeeHive:$id",
+                "type": "BeeHive",
+                "attribute": $attribute,
+                "@context": ["$APIC_COMPOUND_CONTEXT"]
+            }
+            """.trimIndent()
+        )
+
+    private suspend fun assertOrder(
+        expectedIds: List<String>,
+        orderBy: String,
+        jsonKeys: Set<String> = emptySet(),
+        langProperties: Set<String> = emptySet()
+    ) = assertEquals(
+        expectedIds,
+        queryIds(orderBy, null, jsonKeys = jsonKeys, langProperties = langProperties).map { it.substringAfterLast(':') }
+    )
+
     private suspend fun createRawEntity(rawEntity: String) {
         coEvery { authorizationService.userCanCreateEntities() } returns Unit.right()
         coEvery { authorizationService.createEntityOwnerRight(any()) } returns Unit.right()
@@ -233,10 +314,17 @@ class EntityQueryOrderingTests : WithTimescaleContainer, WithKafkaContainer() {
     private suspend fun queryIds(
         orderBy: String,
         collation: String?,
-        paginationQuery: PaginationQuery = PaginationQuery(offset = 0, limit = 30)
+        paginationQuery: PaginationQuery = PaginationQuery(offset = 0, limit = 30),
+        jsonKeys: Set<String> = emptySet(),
+        langProperties: Set<String> = emptySet()
     ): List<String> {
-        val ordering = OrderingParams.fromUnparsedParams(orderBy.split(','), collation, APIC_COMPOUND_CONTEXTS)
-            .shouldSucceedAndResult()
+        val ordering = OrderingParams.fromUnparsedParams(
+            orderBy.split(','),
+            collation,
+            APIC_COMPOUND_CONTEXTS,
+            jsonKeys,
+            langProperties
+        ).shouldSucceedAndResult()
         return entityQueryService.queryEntities(
             EntitiesQueryFromGet(
                 ordering = ordering,
@@ -245,5 +333,118 @@ class EntityQueryOrderingTests : WithTimescaleContainer, WithKafkaContainer() {
             ),
             null
         ).map { it.toString() }
+    }
+
+    companion object {
+
+        private val onAttribute = setOf("attribute")
+
+        private fun arguments(
+            description: String,
+            orderedValues: List<String>,
+            orderBy: String = "attribute",
+            jsonKeys: Set<String> = emptySet(),
+            langProperties: Set<String> = emptySet()
+        ): Arguments = Arguments.of(description, orderBy, jsonKeys, langProperties, orderedValues)
+
+        private fun properties(vararg values: String) = values.map { """{ "type": "Property", "value": $it }""" }
+
+        @JvmStatic
+        fun propertyValuesProvider(): Stream<Arguments> = Stream.of(
+            arguments("numbers", properties("-1", "2", "10.5", "11")),
+            arguments("booleans", properties("false", "true")),
+            arguments("objects", properties("""{ "a": 2 }""", """{ "a": 10 }""")),
+            arguments("arrays, comparing the size first then the items", properties("[1, 5]", "[3, 1]", "[1, 5, 0]")),
+            arguments(
+                "datetimes, comparing the instants",
+                properties(
+                    """{ "@type": "DateTime", "@value": "2026-01-01T12:00:00+02:00" }""",
+                    """{ "@type": "DateTime", "@value": "2026-01-01T11:00:00Z" }""",
+                    """{ "@type": "DateTime", "@value": "2026-01-01T11:00:00.5Z" }"""
+                )
+            ),
+            arguments(
+                "a member of a Property",
+                properties("""{ "a": { "b": 2 } }""", """{ "a": { "b": "text" } }"""),
+                "attribute[a.b]"
+            ),
+            arguments(
+                "a sub-attribute",
+                listOf("2", "10", "\"text\"").map {
+                    """
+                    { "type": "Property", "value": 1, "sub": { "type": "Property", "value": $it } }
+                    """.trimIndent()
+                },
+                "attribute.sub"
+            ),
+            arguments(
+                "a Property with several instances, comparing the first ones",
+                listOf("1" to "10", "2" to "0", "\"a\"" to "1", "\"b\"" to "0").map { (first, second) ->
+                    """
+                    [
+                        { "type": "Property", "value": $first },
+                        { "type": "Property", "value": $second, "datasetId": "urn:ngsi-ld:Dataset:1" }
+                    ]
+                    """.trimIndent()
+                }
+            )
+        )
+
+        @JvmStatic
+        fun attributeTypesProvider(): Stream<Arguments> = Stream.of(
+            arguments(
+                "a Relationship, arrays after single objects",
+                listOf("\"urn:a:1\"", "\"urn:a:2\"", """["urn:a:1", "urn:a:2"]""")
+                    .map { """{ "type": "Relationship", "object": $it }""" }
+            ),
+            arguments(
+                "a VocabProperty",
+                listOf("apple", "Banana", "cherry").map { """{ "type": "VocabProperty", "vocab": "$it" }""" }
+            ),
+            arguments(
+                "a GeoProperty, as an object",
+                properties("1", "\"text\"") +
+                    """{ "type": "GeoProperty", "value": { "type": "Point", "coordinates": [1.0, 2.0] } }""" +
+                    properties("[1, 2]")
+            ),
+            arguments(
+                "a ListProperty, as an array even with a single item",
+                properties("\"text\"") +
+                    listOf("[1]", "[2]", "[1, 2]").map { """{ "type": "ListProperty", "valueList": $it }""" } +
+                    properties("true")
+            ),
+            arguments(
+                "a ListRelationship, as an array",
+                properties("\"text\"") +
+                    listOf("urn:a:1", "urn:a:2")
+                        .map { """{ "type": "ListRelationship", "objectList": [{ "object": "$it" }] }""" }
+            ),
+            arguments(
+                "a JsonProperty",
+                listOf("""{ "a": 2 }""", """{ "a": 10 }""")
+                    .map { """{ "type": "JsonProperty", "json": $it }""" }
+            ),
+            arguments(
+                "a member of a JsonProperty",
+                listOf("2", "10", "\"text\"", """{ "b": 1 }""", "[5]", "true")
+                    .map { """{ "type": "JsonProperty", "json": { "a": $it } }""" },
+                "attribute[a]",
+                jsonKeys = onAttribute
+            ),
+            arguments(
+                "a LanguageProperty, by its first stored string",
+                listOf("apple" to "z", "Banana" to "a").map { (fr, en) ->
+                    """{ "type": "LanguageProperty", "languageMap": { "fr": "$fr", "en": "$en" } }"""
+                } + properties("""{ "a": 1 }""")
+            ),
+            arguments(
+                "a language of a LanguageProperty",
+                listOf("z" to "apple", "a" to "Banana").map { (fr, en) ->
+                    """{ "type": "LanguageProperty", "languageMap": { "fr": "$fr", "en": "$en" } }"""
+                },
+                "attribute[en]",
+                langProperties = onAttribute
+            )
+        )
     }
 }

@@ -19,19 +19,28 @@ data class OrderingParams(
         fun fromUnparsedParams(
             orderBy: List<String>?,
             collation: String?,
-            contexts: List<String>
+            contexts: List<String>,
+            jsonKeys: Set<String> = emptySet(),
+            langProperties: Set<String> = emptySet()
         ): Either<APIException, OrderingParams> = either {
             OrderingParams(
-                orderBy = orderBy?.map { OrderBy.fromParam(it, contexts).bind() } ?: emptyList(),
+                orderBy = orderBy.orEmpty().map {
+                    OrderBy.fromParam(it, contexts, jsonKeys, langProperties).bind()
+                },
                 collation = collation?.let { Collation.parse(it).bind() }
             )
         }
     }
 
+    fun toSqlKeys(): List<String> =
+        orderBy.mapIndexedNotNull { index, orderBy -> orderBy.buildSqlKey(keyAlias(index)) }
+
     // the id comes last to have a stable order, hence consistent pages, between entities having equal values
     fun toSQL() = if (orderBy.isNotEmpty())
-        orderBy.joinToString(", ", postfix = ", entity_payload.entity_id") {
-            it.buildSql((collation ?: Collation.ROOT).sqlName)
+        orderBy.withIndex().joinToString(", ", postfix = ", entity_id") { (index, orderBy) ->
+            orderBy.buildSql(keyAlias(index), (collation ?: Collation.ROOT).sqlName)
         }
-    else "entity_payload.created_at"
+    else "created_at"
+
+    private fun keyAlias(index: Int) = "ordering_key_$index"
 }

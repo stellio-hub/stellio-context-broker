@@ -26,6 +26,7 @@ import com.egm.stellio.shared.util.APIARY_IRI
 import com.egm.stellio.shared.util.APIC_COMPOUND_CONTEXTS
 import com.egm.stellio.shared.util.BEEHIVE_IRI
 import com.egm.stellio.shared.util.BEEKEEPER_IRI
+import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidLanguageTagInOrderByMessage
 import com.egm.stellio.shared.util.ErrorMessages.QueryParameter.invalidLanguageTagInQQueryMessage
 import com.egm.stellio.shared.util.INCOMING_IRI
 import com.egm.stellio.shared.util.JsonUtils.deserializeAsMap
@@ -775,5 +776,56 @@ class EntitiesQueryUtilsTests {
                 LinkedMultiValueMap(),
                 APIC_COMPOUND_CONTEXTS
             ).shouldFailWith { it is BadRequestDataException }
+        }
+
+    @Test
+    fun `composeEntitiesQueryFromGet should apply jsonKeys and langProperties to orderBy`() = runTest {
+        val requestParams = LinkedMultiValueMap<String, String>()
+        requestParams.add("orderBy", "street[fr],address[city]")
+        requestParams.add("jsonKeys", "address")
+        requestParams.add("langProperties", "street")
+
+        composeEntitiesQueryFromGet(buildDefaultPagination(30, 100), requestParams, APIC_COMPOUND_CONTEXTS)
+            .shouldSucceedWith {
+                val (street, address) = it.ordering.orderBy.map { orderBy -> orderBy.attributePath }
+                assertEquals("fr", street.languageTag)
+                assertEquals(listOf("city"), address.trailingPath)
+            }
+    }
+
+    @Test
+    fun `composeEntitiesQueryFromPost should apply jsonKeys and langProperties to orderBy`() = runTest {
+        val query = mapOf(
+            "type" to "Query",
+            "attrs" to listOf("street"),
+            "ordering" to mapOf("orderBy" to listOf("street[fr]", "address[city]")),
+            "jsonKeys" to listOf("address"),
+            "langProperties" to listOf("street")
+        )
+
+        composeEntitiesQueryFromPostRequest(
+            buildDefaultPagination(30, 100),
+            serializeObject(query),
+            LinkedMultiValueMap(),
+            APIC_COMPOUND_CONTEXTS
+        ).shouldSucceedWith {
+            val (street, address) = it.ordering.orderBy.map { orderBy -> orderBy.attributePath }
+            assertEquals("fr", street.languageTag)
+            assertEquals(listOf("city"), address.trailingPath)
+        }
+    }
+
+    @Test
+    fun `composeEntitiesQueryFromGet should reject an orderBy that is not a language tag in langProperties`() =
+        runTest {
+            val requestParams = LinkedMultiValueMap<String, String>()
+            requestParams.add("orderBy", "street[city.name];desc")
+            requestParams.add("langProperties", "street")
+
+            composeEntitiesQueryFromGet(buildDefaultPagination(30, 100), requestParams, APIC_COMPOUND_CONTEXTS)
+                .shouldFailWith {
+                    it is BadRequestDataException &&
+                        it.message == invalidLanguageTagInOrderByMessage("street[city.name]")
+                }
         }
 }
